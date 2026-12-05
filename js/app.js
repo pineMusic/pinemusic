@@ -173,6 +173,12 @@ function rowCardMarkup(release) {
     </article>`;
 }
 
+function artistLink(name) {
+  const id = slugify(name || "");
+  if (!id) return "";
+  return `<a class="track__sub" href="#/artist/${encodeURIComponent(id)}">${esc(name)}</a>`;
+}
+
 function playControl() {
   return `<span class="track__play" aria-hidden="true"><span class="icon-play">${icons.play}</span><span class="icon-pause">${icons.pause}</span></span>`;
 }
@@ -209,7 +215,7 @@ function topTrackMarkup(entry, rank) {
          aria-label="Play ${esc(track.title)}">
       <span class="track__rank">${String(rank + 1).padStart(2, "0")}</span>
       <span class="track__thumb">${coverMarkup(release)}</span>
-      <span class="track__title">${esc(track.title)}<span class="track__inline-plays">${esc(release.title)}</span></span>
+      <span class="track__title">${esc(track.title)}${artistLink(release.artist)}</span>
       <span class="track__plays">${fmtFull(plays)}</span>
       <span class="track__time" data-duration-for="${esc(track.path)}">—:—</span>
     </div>`;
@@ -469,7 +475,7 @@ function artistPopularRow(entry, rank) {
          aria-label="Play ${esc(track.title)}">
       <span class="track__rank">${String(rank + 1).padStart(2, "0")}</span>
       <span class="track__thumb">${coverMarkup(release)}</span>
-      <span class="track__title">${esc(track.title)}<span class="track__inline-plays">${esc(release.title)}</span></span>
+      <span class="track__title">${esc(track.title)}${artistLink(release.artist)}</span>
       <span class="track__plays">${fmtFull(metric)}<em class="track__scale">${weekly ? "7d" : "all"}</em></span>
       <span class="track__time" data-duration-for="${esc(track.path)}">—:—</span>
     </div>`;
@@ -569,7 +575,7 @@ function renderSearch() {
                  data-play-release="${esc(release.id)}" data-track-index="${index}" data-track-key="${esc(track.path)}"
                  aria-label="Play ${esc(track.title)}">
               <span class="track__thumb">${coverMarkup(release)}</span>
-              <span class="track__title">${esc(track.title)}<span class="track__inline-plays">${esc(release.title)} · ${typeLabel(release.type)}</span></span>
+              <span class="track__title">${esc(track.title)}${artistLink(release.artist)}</span>
               <span class="track__plays">${fmtFull(store.streamsFor(release.id, track.path))}</span>
               <span class="track__time" data-duration-for="${esc(track.path)}">—:—</span>
             </div>`).join("")}
@@ -716,7 +722,7 @@ function renderPlaylist(id) {
           ? tracks.map((track, index) => `
             <div class="track" role="button" tabindex="0" data-play-playlist-track="${esc(id)}" data-track-index="${index}" aria-label="Play ${esc(track.title)}">
               <span class="track__index">${playControl()}</span>
-              <span class="track__title">${esc(track.title)}<span class="track__inline-plays">${esc(track.artist)}</span></span>
+              <span class="track__title">${esc(track.title)}${artistLink(track.artist)}</span>
               <span class="track__plays"></span>
               <span class="track__time">
                 <span data-duration-for="${esc(track.track_path)}">—:—</span>
@@ -1159,6 +1165,8 @@ function bindEvents() {
       store.load().then(render);
       return;
     }
+    if (event.target.closest(".track__sub")) return;
+
     const likeTrack = event.target.closest("[data-like-track]");
     if (likeTrack) {
       if (!account.signedIn) {

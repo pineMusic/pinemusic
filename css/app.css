@@ -2698,11 +2698,10 @@ body.has-rail .now-rail {
   place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: 50%;
-  border: 1px solid var(--line-strong);
-  background: rgba(255, 255, 255, 0.03);
+  border: 0;
+  background: transparent;
   color: var(--muted);
-  transition: color 0.16s, border-color 0.16s, background 0.16s;
+  transition: color 0.16s;
 }
 
 .track__play .icon-play,
@@ -2726,8 +2725,6 @@ body.has-rail .now-rail {
 
 .track.is-playing .track__play {
   color: var(--accent);
-  border-color: rgba(201, 242, 107, 0.5);
-  background: rgba(201, 242, 107, 0.12);
 }
 
 .track.is-playing .track__play .icon-play {
@@ -2740,6 +2737,15 @@ body.has-rail .now-rail {
 
 .track:hover .track__play {
   color: var(--text);
-  border-color: var(--line-strong);
-  background: rgba(255, 255, 255, 0.09);
+}
+
+.track__sub {
+  color: var(--muted-2);
+  transition: color 0.16s;
+}
+
+.track__sub:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
