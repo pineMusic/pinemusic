@@ -363,11 +363,8 @@ function renderArtist(slug) {
   const weeklyAverage = store.weeklyAverageForArtist(artist);
   const weekPlays = store.weekTotalForArtist(artist);
   const links = artist.links.map((link) => ({ ...link, url: safeUrl(link.url) })).filter((link) => link.url);
-  const topTracks = releases
-    .flatMap((release) => release.tracks.map((track, index) => ({ release, track, index, plays: store.streamsFor(release.id, track.path) })))
-    .filter((entry) => entry.plays > 0)
-    .sort((a, b) => b.plays - a.plays)
-    .slice(0, 5);
+  const tab = getRoute().params.get("tab") === "releases" ? "releases" : "popular";
+  const popularRows = store.popularTracksForArtist(artist, 10);
 
   return `
     <article class="artist">
@@ -405,22 +402,28 @@ function renderArtist(slug) {
         </div>
       </header>
 
-      <section class="section">
-        <div class="section__head"><h2>Releases</h2></div>
-        <div class="grid">${releases.map(cardMarkup).join("")}</div>
-      </section>
+      <div class="pills artist-tabs">
+        <a class="pill ${tab === "popular" ? "is-active" : ""}" href="#/artist/${encodeURIComponent(artist.id)}?tab=popular">Popular</a>
+        <a class="pill ${tab === "releases" ? "is-active" : ""}" href="#/artist/${encodeURIComponent(artist.id)}?tab=releases">Releases</a>
+      </div>
 
-      ${topTracks.length ? `
-      <section class="section">
-        <div class="section__head"><h2>Most streamed</h2><span class="section__meta">By ${esc(artist.name)}</span></div>
-        <div class="tracklist tracklist--top">
-          ${topTracks.map((entry, rank) => topTrackMarkup(entry, rank)).join("")}
-        </div>
-      </section>` : ""}
+      ${tab === "popular"
+        ? `<section class="section">
+            <div class="section__head"><h2>Popular</h2><span class="section__meta">Rolling 7 days, then all-time</span></div>
+            ${popularRows.length
+              ? `<div class="tracklist tracklist--top">${popularRows.map(artistPopularRow).join("")}</div>`
+              : `<p class="empty-inline">No plays yet. Tracks are ranked as people listen.</p>`}
+          </section>`
+        : `<section class="section">
+            <div class="section__head"><h2>Releases</h2></div>
+            ${releases.length
+              ? `<div class="grid">${releases.map(cardMarkup).join("")}</div>`
+              : `<p class="empty-inline">No releases yet.</p>`}
+          </section>`}
     </article>`;
 }
 
-function popularTrackMarkup(entry, rank) {
+function artistPopularRow(entry, rank) {
   const { release, track, index, metric, weekly } = entry;
   return `
     <div class="track track--top" role="button" tabindex="0"
@@ -428,34 +431,10 @@ function popularTrackMarkup(entry, rank) {
          aria-label="Play ${esc(track.title)}">
       <span class="track__rank">${String(rank + 1).padStart(2, "0")}</span>
       <span class="track__thumb">${coverMarkup(release)}</span>
-      <span class="track__title">${esc(track.title)}<span class="track__inline-plays">${esc(release.title)} · ${esc(release.artist)}</span></span>
+      <span class="track__title">${esc(track.title)}<span class="track__inline-plays">${esc(release.title)}</span></span>
       <span class="track__plays">${fmtFull(metric)}<em class="track__scale">${weekly ? "7d" : "all"}</em></span>
       <span class="track__time" data-duration-for="${esc(track.path)}">—:—</span>
     </div>`;
-}
-
-function renderPopular() {
-  const rows = store.popularTracks(25);
-  if (!rows.length) {
-    return `
-      <div class="empty">
-        <div class="empty__art">${icons.tree}</div>
-        <h1>Nothing popular yet</h1>
-        <p>Play something and it will show up here. Tracks are ranked on the rolling seven-day window.</p>
-      </div>`;
-  }
-
-  const weeklyCount = rows.filter((row) => row.weekly).length;
-  return `
-    <header class="page-head">
-      <span class="eyebrow">Popular</span>
-      <h1>What people are playing</h1>
-      <p>Ranked on the rolling seven-day average${weeklyCount < rows.length ? ", with tracks that have not completed a week falling back to all-time streams" : ""}.</p>
-    </header>
-    <div class="tracklist tracklist--top">${rows.map(popularTrackMarkup).join("")}</div>
-    <footer class="page-foot">
-      <span>7d = streams in the last seven days · all = all-time streams</span>
-    </footer>`;
 }
 
 function renderLibrary() {
@@ -613,7 +592,6 @@ function render() {
   else if (head === "release") html = renderRelease(param);
   else if (head === "artist") html = renderArtist(param);
   else if (head === "artists") html = renderArtists();
-  else if (head === "popular") html = renderPopular();
   else if (head === "library") html = renderLibrary();
   else if (head === "search") html = renderSearch();
   else html = missingState();
@@ -639,7 +617,6 @@ function documentTitle(route) {
     if (artist) return `${artist.name} · ${CONFIG.siteName}`;
   }
   if (head === "artists") return `Artists · ${CONFIG.siteName}`;
-  if (head === "popular") return `Popular · ${CONFIG.siteName}`;
   if (head === "library") return `Library · ${CONFIG.siteName}`;
   if (head === "search") return `Search · ${CONFIG.siteName}`;
   return `${CONFIG.siteName} — music from the pines`;

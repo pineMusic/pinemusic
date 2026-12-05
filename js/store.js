@@ -251,12 +251,12 @@ export const store = {
   },
 
   /**
-   * Popular: ranked on the rolling week once a track has one, otherwise
-   * on its all-time stream count.
+   * An artist's Popular tab: ranked on the rolling week once a track has
+   * one, otherwise on its all-time stream count.
    */
-  popularTracks(limit = 25) {
+  popularTracksForArtist(artist, limit = 10) {
     const rows = [];
-    for (const release of this.releases) {
+    for (const release of artist.releases) {
       release.tracks.forEach((track, index) => {
         const total = this.streamsFor(release.id, track.path);
         const week = this.weekFor(release.id, track.path);

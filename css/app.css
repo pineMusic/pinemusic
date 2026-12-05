@@ -1304,6 +1304,10 @@ body.has-rail .now-rail {
   color: var(--muted);
 }
 
+.artist-tabs {
+  margin: 22px 0 4px;
+}
+
 .track__scale {
   font-style: normal;
   font-size: 9.5px;
