@@ -197,7 +197,7 @@ function cardMarkup(release) {
       </div>
       <div class="card__body">
         <a class="card__title" href="#/release/${encodeURIComponent(release.id)}">${esc(release.title)}</a>
-        <p class="card__meta">${typeLabel(release.type)}${yearOf(release) ? ` · ${yearOf(release)}` : ""} · ${fmtCount(store.totalFor(release))} streams</p>
+        <p class="card__meta">${typeLabel(release.type)}${yearOf(release) ? ` · ${yearOf(release)}` : ""} · ${fmtCount(store.totalFor(release))} ${store.totalFor(release) === 1 ? "stream" : "streams"}</p>
       </div>
     </article>`;
 }
@@ -210,7 +210,7 @@ function rowCardMarkup(release) {
         <strong>${esc(release.title)}</strong>
         <span>${typeLabel(release.type)}${yearOf(release) ? ` · ${yearOf(release)}` : ""} · ${release.tracks.length} ${release.tracks.length === 1 ? "track" : "tracks"}</span>
       </a>
-      <span class="row-card__plays">${fmtFull(store.totalFor(release))} streams</span>
+      <span class="row-card__plays">${fmtFull(store.totalFor(release))} ${store.totalFor(release) === 1 ? "stream" : "streams"}</span>
       <button class="icon-btn row-card__play" data-play-release="${esc(release.id)}" aria-label="Play ${esc(release.title)}">
         ${icons.play}
       </button>
