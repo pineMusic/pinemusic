@@ -45,15 +45,18 @@ export function averageColors(url) {
           resolve(null);
           return;
         }
-        const avg = [r / count, g / count, b / count].map((value) => Math.round(value));
-        // Keep the tint dark enough for light text, whatever the artwork.
-        const peak = Math.max(...avg);
-        const scale = peak > 168 ? 168 / peak : 1;
-        const tuned = avg.map((value) => Math.round(value * scale));
+        const avg = [r / count, g / count, b / count];
+        // Push the average away from grey so dark artwork still gives a colour,
+        // then lift it out of black: a near-black cover must not tint to nothing.
+        const luma = 0.2126 * avg[0] + 0.7152 * avg[1] + 0.0722 * avg[2];
+        let vivid = avg.map((value) => luma + (value - luma) * 1.9);
+        const peak = Math.max(...vivid, 1);
+        const target = Math.min(190, Math.max(120, peak));
+        vivid = vivid.map((value) => Math.round(Math.max(0, Math.min(255, (value * target) / peak))));
         const result = {
-          glow: rgba(tuned, 0.42),
-          base: rgba(tuned.map((value) => Math.round(value * 0.6)), 0.5),
-          deep: rgba(tuned.map((value) => Math.round(value * 0.22)), 0.72),
+          glow: rgba(vivid, 0.5),
+          base: rgba(vivid.map((value) => Math.round(value * 0.7)), 0.45),
+          deep: rgba(vivid.map((value) => Math.round(value * 0.4)), 0.9),
         };
         cache.set(url, result);
         resolve(result);

@@ -39,6 +39,11 @@ const refs = {
     meta: $("#now-meta"),
     plays: $("#now-plays"),
     media: $("#now-media"),
+    artistLink: $("#now-artist-link"),
+    artistName: $("#now-artist-name"),
+    artistArt: $("#now-artist-art"),
+    artistMonogram: $("#now-artist-monogram"),
+    stat: $("#now-rail-stat"),
   },
   player: {
     title: $("#player-title"),
@@ -76,6 +81,7 @@ const state = {
   query: "",
   seeking: false,
   authMode: "signin",
+  lastRouteKey: "",
   users: new Map(),
   usersLoading: new Set(),
   publicPlaylists: new Map(),
@@ -115,6 +121,36 @@ function yearOf(release) {
 
 function totalTracks() {
   return store.releases.reduce((sum, release) => sum + release.tracks.length, 0);
+}
+
+/** The day a release came out, not the day it was added to the catalogue. */
+function releaseSortDate(release) {
+  const released = Date.parse(release.released_on || "");
+  if (!Number.isNaN(released)) return released;
+  if (release.year) return Date.parse(`${release.year}-01-01`);
+  return Date.parse(release.created_at || "") || 0;
+}
+
+function newestFirst(releases) {
+  return [...releases].sort((a, b) => releaseSortDate(b) - releaseSortDate(a));
+}
+
+/** Cover art for a playlist: the first song, or a 2x2 grid once it has four. */
+function playlistCover(tracks, extraClass = "") {
+  const covers = (tracks || [])
+    .map((track) => track?.cover)
+    .filter(Boolean)
+    .slice(0, 4)
+    .map((cover) => media.urlFor(cover));
+  if (!covers.length) {
+    return `<div class="cover cover--blank ${extraClass}" aria-hidden="true">${icons.disc}</div>`;
+  }
+  if (covers.length >= 4) {
+    return `<div class="cover-mosaic ${extraClass}" aria-hidden="true">${covers
+      .map((src) => `<img src="${esc(src)}" alt="" loading="lazy" decoding="async">`)
+      .join("")}</div>`;
+  }
+  return `<img class="cover ${extraClass}" src="${esc(covers[0])}" alt="" loading="lazy" decoding="async">`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -267,10 +303,11 @@ function renderHome() {
   if (store.error) return errorState();
   if (!store.releases.length) return emptyState();
 
-  const featured = store.releases[0];
+  const byDate = newestFirst(store.releases);
+  const featured = byDate[0];
   const top = store.topTracks(5).filter((entry) => entry.plays > 0);
-  const recent = store.releases.slice(0, 8);
-  const shortForm = store.releases.filter((release) => release.type !== "album").slice(0, 6);
+  const recent = byDate.slice(0, 8);
+  const shortForm = byDate.filter((release) => release.type !== "album").slice(0, 6);
 
   return `
     ${heroMarkup(featured)}
@@ -321,6 +358,10 @@ function renderRelease(id) {
 
   const total = store.totalFor(release);
   const src = coverUrl(release);
+  const siblings = store.releases
+    .filter((row) => row.artist === release.artist && row.id !== release.id)
+    .sort((a, b) => store.totalFor(b) - store.totalFor(a))
+    .slice(0, 6);
 
   return `
     <article class="release">
@@ -363,6 +404,15 @@ function renderRelease(id) {
         <span>${release.released_on ? `Released ${fmtDate(release.released_on)}` : yearOf(release) ? `${yearOf(release)}` : ""}</span>
         <span>Streams are counted once per play after ${CONFIG.streamAfterSeconds} seconds.</span>
       </footer>
+
+      ${siblings.length ? `
+        <section class="section">
+          <div class="section__head">
+            <h2>Popular from ${esc(release.artist)}</h2>
+            <a href="#/artist/${encodeURIComponent(slugify(release.artist))}">Artist page</a>
+          </div>
+          <div class="grid">${siblings.map(cardMarkup).join("")}</div>
+        </section>` : ""}
     </article>`;
 }
 
@@ -428,7 +478,7 @@ function renderArtist(slug) {
         <div class="artist__grid">
           <div class="artist__portrait">${artistPortrait(artist)}</div>
           <div class="artist__info">
-            <span class="eyebrow">Artist</span>
+            <span class="eyebrow">Artist profile</span>
             <h1 class="artist__name">${esc(artist.name)}</h1>
             <p class="release__meta">
               <span>${releases.length} ${releases.length === 1 ? "release" : "releases"}</span>
@@ -667,11 +717,10 @@ function authMarkup() {
 
 function playlistCard(playlist) {
   const tracks = account.tracksFor(playlist.id);
-  const cover = tracks.find((track) => track.cover)?.cover || "";
   return `
     <article class="playlist-card">
       <a class="playlist-card__art" href="#/playlist/${encodeURIComponent(playlist.id)}">
-        ${cover ? `<img src="${esc(media.urlFor(cover))}" alt="" loading="lazy">` : `<span>${icons.disc}</span>`}
+        ${playlistCover(tracks)}
       </a>
       <div class="playlist-card__body">
         <a href="#/playlist/${encodeURIComponent(playlist.id)}"><strong>${esc(playlist.title)}</strong></a>
@@ -729,7 +778,7 @@ function playlistMarkup(playlist) {
     <article class="release playlist-page">
       <header class="release__head">
         <div class="release__grid">
-          <div class="release__art"><div class="cover cover--blank">${icons.disc}</div></div>
+          <div class="release__art">${playlistCover(tracks)}</div>
           <div class="release__info">
             <span class="eyebrow">Playlist</span>
             <h1 class="release__title">${esc(playlist.title)}</h1>
@@ -787,7 +836,7 @@ function publicPlaylistMarkup(id) {
     <article class="release playlist-page">
       <header class="release__head">
         <div class="release__grid">
-          <div class="release__art"><div class="cover cover--blank">${icons.disc}</div></div>
+          <div class="release__art">${playlistCover(tracks)}</div>
           <div class="release__info">
             <span class="eyebrow">Public playlist</span>
             <h1 class="release__title">${esc(playlist.title)}</h1>
@@ -863,7 +912,7 @@ function renderUser(username) {
   const mine = Boolean(account.profile && account.profile.user_id === profile.user_id);
   return `
     <header class="page-head">
-      <span class="eyebrow">Listener</span>
+      <span class="eyebrow">Profile</span>
       <h1>@${esc(profile.username)}</h1>
       <p>${playlists.length} public ${playlists.length === 1 ? "playlist" : "playlists"}${mine ? " · that's you" : ""}</p>
     </header>
@@ -881,7 +930,7 @@ function renderUser(username) {
 function publicPlaylistCard(playlist, profile) {
   return `
     <article class="playlist-card">
-      <a class="playlist-card__art" href="#/playlist/${encodeURIComponent(playlist.id)}"><span>${icons.disc}</span></a>
+      <a class="playlist-card__art" href="#/playlist/${encodeURIComponent(playlist.id)}">${playlistCover(playlist.tracks)}</a>
       <div class="playlist-card__body">
         <a href="#/playlist/${encodeURIComponent(playlist.id)}"><strong>${esc(playlist.title)}</strong></a>
         <a class="track__sub" href="#/u/${encodeURIComponent(profile.username)}">@${esc(profile.username)}</a>
@@ -898,6 +947,16 @@ async function loadUser(name) {
       state.users.set(name, { error: "No listener has that username." });
     } else {
       const playlists = await db.publicPlaylists(profile.user_id).catch(() => []);
+      await Promise.all(
+        playlists.map((playlist) =>
+          db
+            .listPlaylistTracks(playlist.id)
+            .then((tracks) => {
+              playlist.tracks = tracks;
+            })
+            .catch(() => {}),
+        ),
+      );
       state.users.set(name, { profile, playlists });
     }
   } catch (error) {
@@ -1102,9 +1161,12 @@ async function applyTint(url) {
   const colors = await averageColors(url);
   if (url !== tintUrl) return;
 
-  const deep = colors ? colors.deep : "rgba(19, 29, 21, 0.5)";
+  const deep = colors ? colors.deep : "rgba(19, 29, 21, 0.72)";
+  const base = colors ? colors.base : "rgba(30, 47, 33, 0.55)";
+  const glow = colors ? colors.glow : "rgba(45, 70, 48, 0.42)";
   const next = layers[(tintLayer + 1) % layers.length];
-  next.style.background = `linear-gradient(180deg, ${deep} 0%, rgba(7, 10, 8, 0.55) 52%, rgba(7, 10, 8, 0.22) 100%)`;
+  // The artwork covers the top of the rail, so the colour has to land lower.
+  next.style.background = `linear-gradient(180deg, ${deep} 0%, ${deep} 42%, ${base} 68%, ${glow} 100%)`;
   next.classList.add("is-on");
   layers[tintLayer % layers.length].classList.remove("is-on");
   tintLayer = (tintLayer + 1) % layers.length;
@@ -1151,8 +1213,12 @@ function render() {
   else if (head === "u") html = renderUser(param);
   else html = missingState();
 
+  // Filter pills keep the same page; only a real page change snaps back to the top.
+  const routeKey = `${head || ""}/${param || ""}`;
+  const scroll = refs.view.scrollTop;
   refs.view.innerHTML = html;
-  refs.view.scrollTop = 0;
+  refs.view.scrollTop = routeKey === state.lastRouteKey ? scroll : 0;
+  state.lastRouteKey = routeKey;
 
   document.title = documentTitle(route);
   syncChrome(route);
@@ -1323,6 +1389,15 @@ function syncPlayer() {
   r.mute.setAttribute("aria-label", player.audio.muted ? "Unmute" : "Mute");
 
   r.count.textContent = item ? `${fmtCount(store.streamsFor(item.releaseId, item.path))} plays` : "";
+  const liked = Boolean(item?.releaseId && account.isLiked(item.releaseId, item.path));
+  $$("[data-like-current]").forEach((button) => {
+    button.innerHTML = heartIcon(liked);
+    button.classList.toggle("is-on", liked);
+    button.disabled = !item;
+  });
+  $$("[data-add-current]").forEach((button) => {
+    button.disabled = !item;
+  });
   document.body.classList.toggle("is-playing", player.playing);
   syncRail(item);
 
@@ -1341,6 +1416,8 @@ function syncRail(item) {
   if (!item) {
     railKey = "";
     refs.now.media.innerHTML = `<span class="now-rail__fallback">${icons.tree}</span>`;
+    if (refs.now.artistLink) refs.now.artistLink.hidden = true;
+    if (refs.now.stat) refs.now.stat.hidden = true;
     applyTint("");
     return;
   }
@@ -1360,8 +1437,25 @@ function syncRail(item) {
   }
 
   refs.now.title.textContent = item.title;
-  refs.now.meta.innerHTML = `${artistAnchor(item.artist, "now-rail__artist")} · ${esc(item.releaseTitle)}`;
-  refs.now.plays.textContent = fmtCount(store.streamsFor(item.releaseId, item.path));
+  refs.now.meta.textContent = item.releaseTitle || "";
+
+  const artist = store.artistFor(slugify(item.artist || ""));
+  const artistName = artist?.name || item.artist || "";
+  if (refs.now.artistLink) {
+    refs.now.artistLink.hidden = !artistName;
+    if (artistName) {
+      refs.now.artistLink.href = `#/artist/${encodeURIComponent(artist?.id || slugify(artistName))}`;
+      refs.now.artistName.textContent = artistName;
+      const src = artist ? portraitUrl(artist) : "";
+      refs.now.artistArt.hidden = !src;
+      if (src) refs.now.artistArt.src = src;
+      refs.now.artistMonogram.hidden = Boolean(src);
+      refs.now.artistMonogram.textContent = artistName.slice(0, 1).toUpperCase();
+      const week = artist ? store.weeklyStreamsForArtist(artist) : null;
+      refs.now.plays.textContent = week === null ? "—" : fmtFull(week);
+    }
+  }
+  if (refs.now.stat) refs.now.stat.hidden = !artistName;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1651,6 +1745,48 @@ function bindEvents() {
     syncAccount();
     render();
     toast("Signed out", "ok");
+  });
+
+  document.addEventListener("click", (event) => {
+    if (event.target.closest("[data-like-current]")) {
+      const item = player.current;
+      if (!item) return;
+      if (!account.signedIn) {
+        toast("Sign in to save songs to Liked Songs.", "error");
+        location.hash = "#/account";
+        return;
+      }
+      if (!item.releaseId) {
+        toast("Open the release to save this track.", "error");
+        return;
+      }
+      account
+        .toggleLike({
+          path: item.path,
+          title: item.title,
+          artist: item.artist,
+          releaseId: item.releaseId,
+          cover: item.cover,
+        })
+        .then((added) => {
+          toast(added ? "Added to Liked Songs" : "Removed from Liked Songs", "ok");
+          syncPlayer();
+          render();
+        })
+        .catch((error) => toast(error.message, "error"));
+      return;
+    }
+
+    if (!event.target.closest("[data-add-current]")) return;
+    const item = player.current;
+    if (!item) return;
+    openPlaylistPicker({
+      path: item.path,
+      title: item.title,
+      artist: item.artist,
+      releaseId: item.releaseId,
+      cover: item.cover,
+    });
   });
 
   document.addEventListener("submit", async (event) => {

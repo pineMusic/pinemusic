@@ -13,7 +13,7 @@
       href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/app.css?v=20261215" />
+    <link rel="stylesheet" href="css/app.css?v=20261217" />
   </head>
   <body>
     <div class="shell">
@@ -103,9 +103,18 @@
         <div class="now-rail__body">
           <h2 id="now-title">—</h2>
           <p id="now-meta"></p>
-          <div class="now-rail__stat">
-            <span>Streams</span>
-            <strong id="now-plays">0</strong>
+          <a class="now-rail__artist" id="now-artist-link" hidden>
+            <img id="now-artist-art" alt="" hidden />
+            <span class="now-rail__monogram" id="now-artist-monogram" hidden>P</span>
+            <span id="now-artist-name"></span>
+          </a>
+          <div class="now-rail__stat" id="now-rail-stat" hidden>
+            <span>Weekly listeners</span>
+            <strong id="now-plays">—</strong>
+          </div>
+          <div class="now-rail__acts">
+            <button class="icon-btn" type="button" data-like-current aria-label="Save to Liked Songs" title="Liked Songs"></button>
+            <button class="icon-btn" type="button" data-add-current aria-label="Add to a playlist" title="Add to playlist">+</button>
           </div>
         </div>
       </aside>
@@ -117,6 +126,10 @@
         <div class="player__meta">
           <a class="player__title" id="player-title">Nothing playing</a>
           <span class="player__artist" id="player-artist">Pick a track to start</span>
+        </div>
+        <div class="player__acts">
+          <button class="icon-btn" type="button" data-like-current aria-label="Save to Liked Songs" title="Liked Songs" disabled></button>
+          <button class="icon-btn" type="button" data-add-current aria-label="Add to a playlist" title="Add to playlist" disabled>+</button>
         </div>
       </div>
 
@@ -155,6 +168,6 @@
     </footer>
 
     <audio id="audio" preload="metadata"></audio>
-    <script type="module" src="js/app.js?v=20261215"></script>
+    <script type="module" src="js/app.js?v=20261217"></script>
   </body>
 </html>
