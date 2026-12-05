@@ -210,7 +210,8 @@ Anyone can create a free account from **Sign in** in the sidebar (or `#/account`
 - **Public profiles.** A listener's profile lives at `#/u/<username>` and lists the playlists they have made public. No email address is ever exposed.
 - **Public playlists.** Open one of your playlists and press **Make public** to give it a public link and show it on your profile. Press **Make private** to take it back.
 - **+** on any track adds it to a playlist, or creates a new one in the same dialog.
-- The heart on any track toggles it in **Liked Songs**, an automatic playlist created with each account and impossible to delete. Liked Songs always stays private.
+- The heart on any track toggles it in **Liked Songs**, an automatic playlist created with each account and impossible to delete. Liked Songs always stays private. The heart and **+** sit at the end of every track row, in the Popular list as well as a release.
+- **Share** on a release or artist page shares that page's link with the system share sheet, or copies it when there is none; the share button in the player and the now-playing rail shares the track that is playing.
 - Your playlists are listed in the sidebar under the account, and live at `#/playlist/<id>` with play, remove and delete.
 - Sign-ups are enabled on the Supabase project. If email confirmation is turned on, the username is kept and claimed automatically the first time the account signs in.
 - Re-run `supabase/schema.sql` once after updating to create `profiles`, add `playlists.is_public` and the public-read policies.

@@ -235,6 +235,19 @@ function playControl() {
   return `<span class="track__play" aria-hidden="true"><span class="icon-play">${icons.play}</span><span class="icon-pause">${icons.pause}</span></span>`;
 }
 
+/** Liked Songs + playlist controls shown on hover for a track row. */
+function trackActions(release, track, index) {
+  const liked = account.isLiked(release.id, track.path);
+  return `
+        <span class="track__actions">
+          <button class="track__act ${liked ? "is-on" : ""}" type="button"
+                  data-like-track data-release="${esc(release.id)}" data-track-index="${index}"
+                  aria-label="${liked ? "Remove from" : "Add to"} Liked Songs" title="Liked Songs">${heartIcon(liked)}</button>
+          <button class="track__act" type="button" data-add-track data-release="${esc(release.id)}" data-track-index="${index}"
+                  aria-label="Add ${esc(track.title)} to a playlist" title="Add to playlist">+</button>
+        </span>`;
+}
+
 function trackMarkup(release, track, index) {
   const plays = store.streamsFor(release.id, track.path);
   return `
@@ -245,13 +258,7 @@ function trackMarkup(release, track, index) {
       <span class="track__title">${esc(track.title)}${artistLink(release.artist)}</span>
       <span class="track__plays" data-plays-release="${esc(release.id)}" data-plays-track="${esc(track.path)}">${fmtFull(plays)}</span>
       <span class="track__time">
-        <span class="track__actions">
-          <button class="track__act ${account.isLiked(release.id, track.path) ? "is-on" : ""}" type="button"
-                  data-like-track data-release="${esc(release.id)}" data-track-index="${index}"
-                  aria-label="${account.isLiked(release.id, track.path) ? "Remove from" : "Add to"} Liked Songs" title="Liked Songs">${heartIcon(account.isLiked(release.id, track.path))}</button>
-          <button class="track__act" type="button" data-add-track data-release="${esc(release.id)}" data-track-index="${index}"
-                  aria-label="Add ${esc(track.title)} to a playlist" title="Add to playlist">+</button>
-        </span>
+        ${trackActions(release, track, index)}
         <span data-duration-for="${esc(track.path)}">—:—</span>
       </span>
     </div>`;
@@ -267,7 +274,10 @@ function topTrackMarkup(entry, rank) {
       <span class="track__thumb">${coverMarkup(release)}</span>
       <span class="track__title">${esc(track.title)}${artistLink(release.artist)}</span>
       <span class="track__plays">${fmtFull(plays)}</span>
-      <span class="track__time" data-duration-for="${esc(track.path)}">—:—</span>
+      <span class="track__time">
+        ${trackActions(release, track, index)}
+        <span data-duration-for="${esc(track.path)}">—:—</span>
+      </span>
     </div>`;
 }
 
@@ -384,6 +394,7 @@ function renderRelease(id) {
             <div class="release__actions">
               <button class="btn btn--lime" data-play-release="${esc(release.id)}">${icons.play}<span>Play</span></button>
               <button class="btn btn--ghost" data-shuffle-release="${esc(release.id)}">${icons.shuffle}<span>Shuffle</span></button>
+              <button class="btn btn--ghost" type="button" data-share-release="${esc(release.id)}">${shareIcon}<span>Share</span></button>
             </div>
           </div>
         </div>
@@ -494,6 +505,7 @@ function renderArtist(slug) {
             <div class="artist__actions">
               ${releases.length ? `<button class="btn btn--lime" data-play-release="${esc(releases[0].id)}">${icons.play}<span>Play</span></button>` : ""}
               ${links.map((link) => `<a class="btn btn--ghost" href="${esc(link.url)}" target="_blank" rel="noopener noreferrer">${esc(link.label)} ${icons.external}</a>`).join("")}
+              <button class="btn btn--ghost" type="button" data-share-artist="${esc(artist.id)}">${shareIcon}<span>Share</span></button>
             </div>
           </div>
         </div>
@@ -534,7 +546,10 @@ function artistPopularRow(entry, rank) {
       <span class="track__thumb">${coverMarkup(release)}</span>
       <span class="track__title">${esc(track.title)}${artistLink(release.artist)}</span>
       <span class="track__plays">${fmtFull(metric)}</span>
-      <span class="track__time" data-duration-for="${esc(track.path)}">—:—</span>
+      <span class="track__time">
+        ${trackActions(release, track, index)}
+        <span data-duration-for="${esc(track.path)}">—:—</span>
+      </span>
     </div>`;
 }
 
@@ -1330,6 +1345,27 @@ function shuffleRelease(releaseId) {
   toast("Shuffle on", "ok");
 }
 
+const shareIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m15.7 6.2-7.3 4.5"/><path d="m8.4 13.3 7.3 4.5"/></svg>`;
+
+/** Share a page link with the OS sheet, or copy it to the clipboard. */
+async function shareLink(path, title) {
+  const url = `${location.origin}${location.pathname}${path}`;
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, url });
+      return;
+    } catch (error) {
+      if (error?.name === "AbortError") return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    toast("Link copied", "ok");
+  } catch {
+    window.prompt("Copy this link", url);
+  }
+}
+
 async function handleCount(item) {
   if (!item.releaseId) return;
   try {
@@ -1386,6 +1422,9 @@ function syncPlayer() {
     button.disabled = !item;
   });
   $$("[data-add-current]").forEach((button) => {
+    button.disabled = !item;
+  });
+  $$("[data-share-current]").forEach((button) => {
     button.disabled = !item;
   });
   document.body.classList.toggle("is-playing", player.playing);
@@ -1461,6 +1500,19 @@ function bindEvents() {
       return;
     }
     if (event.target.closest(".track__sub")) return;
+
+    const shareRelease = event.target.closest("[data-share-release]");
+    if (shareRelease) {
+      const release = store.release(shareRelease.dataset.shareRelease);
+      if (release) shareLink(`#/release/${encodeURIComponent(release.id)}`, `${release.title} · ${release.artist}`);
+      return;
+    }
+    const shareArtist = event.target.closest("[data-share-artist]");
+    if (shareArtist) {
+      const artist = store.artistFor(shareArtist.dataset.shareArtist);
+      if (artist) shareLink(`#/artist/${encodeURIComponent(artist.id)}`, artist.name);
+      return;
+    }
 
     const likeTrack = event.target.closest("[data-like-track]");
     if (likeTrack) {
@@ -1764,6 +1816,14 @@ function bindEvents() {
           render();
         })
         .catch((error) => toast(error.message, "error"));
+      return;
+    }
+
+    if (event.target.closest("[data-share-current]")) {
+      const item = player.current;
+      if (!item) return;
+      const title = item.artist ? `${item.title} · ${item.artist}` : item.title;
+      shareLink(item.releaseId ? `#/release/${encodeURIComponent(item.releaseId)}` : "", title);
       return;
     }
 
