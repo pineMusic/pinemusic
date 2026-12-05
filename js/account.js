@@ -32,13 +32,35 @@ export const account = {
     this.session = db.getSession();
     if (!this.session) return this;
     this.session = await db.ensureSession().catch(() => null);
-    if (this.session) await this.loadPlaylists().catch(() => {});
+    if (this.session) {
+      this.keepAlive();
+      await this.loadPlaylists().catch(() => {});
+    }
     this.emit();
     return this;
   },
 
+  /** Tokens last an hour; renew quietly so playlist edits keep working. */
+  keepAlive() {
+    if (this.keepAliveTimer) clearInterval(this.keepAliveTimer);
+    this.keepAliveTimer = setInterval(() => {
+      if (document.hidden || !this.signedIn) return;
+      db.ensureSession()
+        .then((session) => {
+          if (session) this.session = session;
+        })
+        .catch(() => {});
+    }, 5 * 60 * 1000);
+  },
+
+  stopKeepAlive() {
+    if (this.keepAliveTimer) clearInterval(this.keepAliveTimer);
+    this.keepAliveTimer = null;
+  },
+
   async signIn(email, password) {
     this.session = await db.signIn(email, password);
+    this.keepAlive();
     await this.loadPlaylists();
     this.emit();
     return this.session;
@@ -48,12 +70,14 @@ export const account = {
     const result = await db.signUp(email, password);
     if (result?.needsConfirmation) return result;
     this.session = result;
+    this.keepAlive();
     await this.loadPlaylists().catch(() => {});
     this.emit();
     return result;
   },
 
   async signOut() {
+    this.stopKeepAlive();
     await db.signOut();
     this.session = null;
     this.playlists = [];

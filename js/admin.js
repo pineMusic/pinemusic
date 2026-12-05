@@ -70,7 +70,38 @@ async function boot() {
   await enterAdmin();
 }
 
+let keepAliveTimer = null;
+let keepAliveBound = false;
+
+/** Access tokens last an hour: renew in the background so a long edit never fails to save. */
+function startSessionKeepAlive() {
+  if (keepAliveTimer) clearInterval(keepAliveTimer);
+  keepAliveTimer = setInterval(renewSession, 4 * 60 * 1000);
+  if (!keepAliveBound) {
+    keepAliveBound = true;
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) renewSession();
+    });
+  }
+}
+
+function stopSessionKeepAlive() {
+  if (keepAliveTimer) clearInterval(keepAliveTimer);
+  keepAliveTimer = null;
+}
+
+async function renewSession() {
+  const session = await db.ensureSession().catch(() => null);
+  if (!session) return;
+  state.session = session;
+  if (db.tokenLevel(session.access_token) !== "aal2") {
+    stopSessionKeepAlive();
+    await gateSecondFactor();
+  }
+}
+
 async function enterAdmin() {
+  startSessionKeepAlive();
   media.ensure().catch(() => {});
   try {
     await loadData();
@@ -105,6 +136,7 @@ async function enterAdmin() {
 
 /** Password sessions are aal1. Nothing private is rendered until aal2. */
 async function gateSecondFactor() {
+  stopSessionKeepAlive();
   renderMfaLoading("Checking two-factor authentication…");
   try {
     const factors = await db.listFactors();

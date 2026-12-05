@@ -28,6 +28,9 @@ function writeSession(session) {
   else saveStorage(localStorage, SESSION_KEY, session);
 }
 
+/** One refresh at a time: parallel calls must not rotate the refresh token twice. */
+let refreshInFlight = null;
+
 async function errorMessage(response) {
   try {
     const body = await response.json();
@@ -62,9 +65,10 @@ async function authRequest(method, path, { body, token } = {}) {
   return text ? JSON.parse(text) : null;
 }
 
-async function rest(path, { method = "GET", body, prefer, token } = {}) {
+async function rest(path, { method = "GET", body, prefer, token, retry = true } = {}) {
   if (!db.configured) throw new Error("Supabase is not configured yet.");
-  const bearer = token || readSession()?.access_token || anonKey();
+  const session = readSession();
+  const bearer = token || session?.access_token || anonKey();
   const response = await fetch(`${baseUrl()}/rest/v1/${path}`, {
     method,
     headers: {
@@ -75,10 +79,46 @@ async function rest(path, { method = "GET", body, prefer, token } = {}) {
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  // Access tokens last an hour. Renew once and replay the request instead of
+  // failing a save that was started after a long editing session.
+  if (response.status === 401 && retry && !token && session?.refresh_token) {
+    const next = await db.refreshSession().catch(() => null);
+    if (!next?.access_token) throw new Error("Your session expired. Sign in again to continue.");
+    return rest(path, { method, body, prefer, retry: false });
+  }
   if (!response.ok) throw new Error(await errorMessage(response));
   if (response.status === 204) return null;
   const text = await response.text();
   return text ? JSON.parse(text) : null;
+}
+
+async function performRefresh() {
+  const session = readSession();
+  if (!session?.refresh_token) {
+    writeSession(null);
+    return null;
+  }
+  const response = await fetch(`${baseUrl()}/auth/v1/token?grant_type=refresh_token`, {
+    method: "POST",
+    headers: { apikey: anonKey(), "Content-Type": "application/json" },
+    body: JSON.stringify({ refresh_token: session.refresh_token }),
+  });
+  if (!response.ok) {
+    // Only a rejected token means signed out; a server hiccup must keep the session.
+    if (response.status < 500 && response.status !== 429) writeSession(null);
+    return null;
+  }
+  const data = await response.json();
+  if (!data?.access_token) return null;
+  const next = {
+    access_token: data.access_token,
+    refresh_token: data.refresh_token || session.refresh_token,
+    expires_at: Date.now() + (data.expires_in || 3600) * 1000,
+    email: data.user?.email || session.email,
+    user_id: data.user?.id || session.user_id,
+  };
+  writeSession(next);
+  return next;
 }
 
 export const db = {
@@ -137,40 +177,22 @@ export const db = {
     return session;
   },
 
-  /** Refresh the access token when it is close to expiring. */
+  /** Refresh the access token shortly before it expires, so long sessions stay signed in. */
   async ensureSession() {
     const session = readSession();
     if (!session) return null;
-    if (sessionExpiry(session) - Date.now() > 60_000) return session;
+    if (sessionExpiry(session) - Date.now() > 5 * 60_000) return session;
     return this.refreshSession();
   },
 
   /** Exchange the refresh token for a new access token, even if the stored expiry still looks valid. */
   async refreshSession() {
-    const session = readSession();
-    if (!session?.refresh_token) {
-      writeSession(null);
-      return null;
+    if (!refreshInFlight) {
+      refreshInFlight = performRefresh().finally(() => {
+        refreshInFlight = null;
+      });
     }
-    const response = await fetch(`${baseUrl()}/auth/v1/token?grant_type=refresh_token`, {
-      method: "POST",
-      headers: { apikey: anonKey(), "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh_token: session.refresh_token }),
-    });
-    if (!response.ok) {
-      writeSession(null);
-      return null;
-    }
-    const data = await response.json();
-    const next = {
-      access_token: data.access_token,
-      refresh_token: data.refresh_token,
-      expires_at: Date.now() + (data.expires_in || 3600) * 1000,
-      email: data.user?.email || session.email,
-      user_id: data.user?.id || session.user_id,
-    };
-    writeSession(next);
-    return next;
+    return refreshInFlight;
   },
 
   async signIn(email, password) {
