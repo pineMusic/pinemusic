@@ -182,6 +182,13 @@ function rowCardMarkup(release) {
     </article>`;
 }
 
+function artistAnchor(name, cls) {
+  const id = slugify(name || "");
+  const label = esc(name || "");
+  if (!id) return label;
+  return `<a class="${cls}" href="#/artist/${encodeURIComponent(id)}">${label}</a>`;
+}
+
 function artistLink(name) {
   const id = slugify(name || "");
   if (!id) return "";
@@ -1283,7 +1290,7 @@ function syncPlayer() {
   if (item) {
     r.title.textContent = item.title;
     r.title.href = `#/release/${encodeURIComponent(item.releaseId)}`;
-    r.artist.textContent = `${item.artist} · ${item.releaseTitle}`;
+    r.artist.innerHTML = `${artistAnchor(item.artist, "player__artist-link")} · ${esc(item.releaseTitle)}`;
     r.art.innerHTML = item.cover
       ? `<img src="${esc(item.cover)}" alt="" decoding="async">`
       : `<span class="player__placeholder">${icons.tree}</span>`;
@@ -1353,7 +1360,7 @@ function syncRail(item) {
   }
 
   refs.now.title.textContent = item.title;
-  refs.now.meta.textContent = `${item.artist} · ${item.releaseTitle}`;
+  refs.now.meta.innerHTML = `${artistAnchor(item.artist, "now-rail__artist")} · ${esc(item.releaseTitle)}`;
   refs.now.plays.textContent = fmtCount(store.streamsFor(item.releaseId, item.path));
 }
 

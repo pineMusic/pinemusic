@@ -1729,6 +1729,19 @@ body.has-rail .now-rail {
   text-overflow: ellipsis;
 }
 
+.player__artist-link,
+.now-rail__artist {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+
+.player__artist-link:hover,
+.now-rail__artist:hover {
+  color: var(--accent);
+  border-bottom-color: currentColor;
+}
+
 .player__center {
   display: flex;
   flex-direction: column;
