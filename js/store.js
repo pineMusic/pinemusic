@@ -85,10 +85,18 @@ function preferCanonical(candidate, current) {
   return a <= b;
 }
 
-/** One switch per song: a group mapped to false keeps its releases separate. */
+/** One switch per song, plus hand-picked groups of tracks that share a count. */
 function normalizeSettings(rows) {
   const map = rows?.library?.song_sync;
-  return { song_sync: map && typeof map === "object" ? { ...map } : {} };
+  const links = rows?.library?.song_links;
+  return {
+    song_sync: map && typeof map === "object" ? { ...map } : {},
+    song_links: Array.isArray(links)
+      ? links
+          .filter((link) => link?.id && Array.isArray(link.tracks) && link.tracks.length > 1)
+          .map((link) => ({ id: String(link.id), tracks: link.tracks.map(String) }))
+      : [],
+  };
 }
 
 const DEMO_SETTINGS_KEY = "pinemusic.settings";
@@ -100,7 +108,7 @@ export const store = {
   genres: [],
   streams: {},
   weekStreams: {},
-  settings: { song_sync: {} },
+  settings: { song_sync: {}, song_links: [] },
   songGroups: new Map(),
   songMembers: new Map(),
   songTotals: new Map(),
@@ -169,7 +177,7 @@ export const store = {
       this.genres = [];
       this.streams = {};
       this.weekStreams = {};
-      this.settings = { song_sync: {} };
+      this.settings = { song_sync: {}, song_links: [] };
     }
 
     this.indexSongs();
@@ -183,6 +191,11 @@ export const store = {
     return this.settings?.song_sync?.[group] !== false;
   },
 
+  /** The indexed group for a track, including hand-picked links. */
+  groupFor(release, track) {
+    return this.songGroups.get(streamKey(release.id, track.path)) || songGroup(release, track);
+  },
+
   /**
    * Group every track by artist + normalised title and total the group, so
    * a single and the same song on an album report one number.
@@ -193,10 +206,16 @@ export const store = {
     this.songTotals.clear();
     this.songWeeks.clear();
 
+    // Hand-picked groups win: a remaster with another title or file still counts once.
+    const manual = new Map();
+    for (const link of this.settings.song_links || []) {
+      for (const key of link.tracks) manual.set(key, `manual:${link.id}`);
+    }
+
     for (const release of this.releases) {
       for (const track of release.tracks) {
         const key = streamKey(release.id, track.path);
-        const group = songGroup(release, track);
+        const group = manual.get(key) || songGroup(release, track);
         this.songGroups.set(key, group);
         if (!this.songMembers.has(group)) this.songMembers.set(group, []);
         this.songMembers.get(group).push(key);
@@ -232,11 +251,27 @@ export const store = {
     if (this.demo) {
       saveStorage(localStorage, DEMO_SETTINGS_KEY, { ...this.settings, song_sync: map });
     } else {
-      await db.saveSetting("library", { song_sync: map });
+      await db.saveSetting("library", { song_sync: map, song_links: this.settings.song_links });
     }
     this.settings = { ...this.settings, song_sync: map };
     this.emit();
     return Boolean(value);
+  },
+
+  /** Tracks that share one stream count even with different files or titles. */
+  async setSongLinks(links) {
+    const next = (Array.isArray(links) ? links : [])
+      .filter((link) => link?.id && Array.isArray(link.tracks) && link.tracks.length > 1)
+      .map((link) => ({ id: String(link.id), tracks: link.tracks.map(String) }));
+    if (this.demo) {
+      saveStorage(localStorage, DEMO_SETTINGS_KEY, { ...this.settings, song_links: next });
+    } else {
+      await db.saveSetting("library", { song_sync: this.settings.song_sync, song_links: next });
+    }
+    this.settings = { ...this.settings, song_links: next };
+    this.indexSongs();
+    this.emit();
+    return next;
   },
 
   release(id) {
@@ -259,7 +294,7 @@ export const store = {
     const seen = new Set();
     let total = 0;
     for (const track of release.tracks) {
-      const group = songGroup(release, track);
+      const group = this.groupFor(release, track);
       if (this.songSynced(group)) {
         if (seen.has(group)) continue;
         seen.add(group);
@@ -274,7 +309,7 @@ export const store = {
     let total = 0;
     for (const release of this.releases) {
       for (const track of release.tracks) {
-        const group = songGroup(release, track);
+        const group = this.groupFor(release, track);
         if (this.songSynced(group)) {
           if (seen.has(group)) continue;
           seen.add(group);
@@ -297,7 +332,7 @@ export const store = {
     const seen = new Set();
     let total = 0;
     for (const track of release.tracks) {
-      const group = songGroup(release, track);
+      const group = this.groupFor(release, track);
       if (this.songSynced(group)) {
         if (seen.has(group)) continue;
         seen.add(group);
@@ -400,7 +435,7 @@ export const store = {
     let total = 0;
     for (const release of artist.releases) {
       for (const track of release.tracks) {
-        const group = songGroup(release, track);
+        const group = this.groupFor(release, track);
         if (this.songSynced(group)) {
           if (seen.has(group)) continue;
           seen.add(group);
@@ -416,7 +451,7 @@ export const store = {
     const seen = new Set();
     for (const release of this.releases) {
       release.tracks.forEach((track, index) => {
-        const group = songGroup(release, track);
+        const group = this.groupFor(release, track);
         if (this.songSynced(group)) {
           if (seen.has(group)) return;
           seen.add(group);
@@ -448,7 +483,7 @@ export const store = {
           weekly: weekPlays > 0,
           metric: weekPlays > 0 ? weekPlays : total,
         };
-        const group = songGroup(release, track);
+        const group = this.groupFor(release, track);
         if (!this.songSynced(group)) {
           rows.push(row);
           return;

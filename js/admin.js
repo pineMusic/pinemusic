@@ -25,7 +25,7 @@ const state = {
   editingArtist: null,
   streams: {},
   genres: [],
-  settings: { song_sync: {} },
+  settings: { song_sync: {}, song_links: [] },
   view: "releases",
   search: "",
   editing: null,
@@ -169,8 +169,16 @@ async function loadData() {
   state.genres = Array.isArray(genreRows) ? genreRows : [];
   state.releases = rows.map(normalizeRelease);
   state.artists = artistRows.map(normalizeArtist);
-  const syncMap = settingsRows?.library?.song_sync;
-  state.settings = { song_sync: syncMap && typeof syncMap === "object" ? { ...syncMap } : {} };
+  const library = settingsRows?.library || {};
+  const syncMap = library.song_sync;
+  state.settings = {
+    song_sync: syncMap && typeof syncMap === "object" ? { ...syncMap } : {},
+    song_links: Array.isArray(library.song_links)
+      ? library.song_links
+          .filter((link) => link?.id && Array.isArray(link.tracks) && link.tracks.length > 1)
+          .map((link) => ({ id: String(link.id), tracks: link.tracks.map(String) }))
+      : [],
+  };
   state.streams = {};
   for (const row of streamRows) {
     if (!row?.release_id || !row?.track_path) continue;
@@ -1694,6 +1702,64 @@ async function openArtistImagePicker() {
 /* streams                                                            */
 /* ------------------------------------------------------------------ */
 
+/** Save both library switches together so one does not wipe the other. */
+async function saveLibrary(patch) {
+  const next = {
+    song_sync: state.settings.song_sync,
+    song_links: state.settings.song_links,
+    ...patch,
+  };
+  await db.saveSetting("library", { song_sync: next.song_sync, song_links: next.song_links });
+  state.settings = next;
+  renderPanel();
+}
+
+/** "Release track title" for a releaseId::path key. */
+function trackKeyLabel(key) {
+  const [releaseId, path] = String(key).split("::");
+  const release = state.releases.find((row) => row.id === releaseId);
+  const track = release?.tracks.find((row) => row.path === path);
+  return track && release ? `${track.title} — ${release.title}` : String(key);
+}
+
+function sharedGroupsMarkup() {
+  const options = [];
+  for (const release of state.releases) {
+    for (const track of release.tracks) {
+      options.push({ key: `${release.id}::${track.path}`, label: `${track.title} — ${release.title}` });
+    }
+  }
+  const groups = state.settings.song_links;
+
+  return `
+    <section class="setting-card">
+      <div class="setting-card__text">
+        <strong>Different files, one song</strong>
+        <p>A remaster can have its own file and its own title, so automatic matching misses it. Tick two or more tracks and they share one stream count everywhere.</p>
+      </div>
+    </section>
+    ${groups.length
+      ? `<div class="song-sync">${groups.map((group) => `
+          <div class="song-sync__row">
+            <div class="song-sync__text">
+              <strong>${esc(trackKeyLabel(group.tracks[0]))}${group.tracks.length > 1 ? ` +${group.tracks.length - 1}` : ""}</strong>
+              <span>${group.tracks.map((key) => esc(trackKeyLabel(key))).join(" · ")}</span>
+            </div>
+            <button class="ghost-btn ghost-btn--danger" type="button" data-remove-song-link="${esc(group.id)}">Unlink</button>
+          </div>`).join("")}</div>`
+      : ""}
+    <form class="song-link" id="song-link-form">
+      ${options.length > 1
+        ? `<div class="song-link__list">${options.map((option) => `
+            <label class="song-link__row">
+              <input type="checkbox" name="tracks" value="${esc(option.key)}" />
+              <span>${esc(option.label)}</span>
+            </label>`).join("")}</div>`
+        : `<p class="hint">Add a second track before linking songs.</p>`}
+      <button class="primary-btn" type="submit">${icons.plus} Share streams for selected</button>
+    </form>`;
+}
+
 function bindStreams() {
   $$("[data-song-sync]").forEach((input) =>
     input.addEventListener("change", async () => {
@@ -1704,13 +1770,52 @@ function bindStreams() {
       if (enabled) delete map[group];
       else map[group] = false;
       try {
-        await db.saveSetting("library", { song_sync: map });
-        state.settings = { song_sync: map };
-        renderPanel();
+        await saveLibrary({ song_sync: map });
         toast(enabled ? "This song's plays are shared" : "Each release keeps its own count", "ok");
       } catch (error) {
         input.checked = !enabled;
         input.disabled = false;
+        toast(error.message, "error");
+      }
+    }),
+  );
+
+  $("#song-link-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const checked = [...event.currentTarget.querySelectorAll("input[name='tracks']:checked")].map(
+      (input) => input.value,
+    );
+    if (checked.length < 2) {
+      toast("Tick at least two tracks.", "error");
+      return;
+    }
+    const used = new Set(state.settings.song_links.flatMap((group) => group.tracks));
+    const fresh = checked.filter((key) => !used.has(key));
+    if (fresh.length < 2) {
+      toast("Those tracks already share a count.", "error");
+      return;
+    }
+    const links = [...state.settings.song_links, { id: `link-${Date.now().toString(36)}`, tracks: fresh }];
+    const button = event.currentTarget.querySelector("button[type='submit']");
+    if (button) button.disabled = true;
+    try {
+      await saveLibrary({ song_links: links });
+      toast("Tracks now share one stream count", "ok");
+    } catch (error) {
+      if (button) button.disabled = false;
+      toast(error.message, "error");
+    }
+  });
+
+  $$("[data-remove-song-link]").forEach((button) =>
+    button.addEventListener("click", async () => {
+      const links = state.settings.song_links.filter((group) => group.id !== button.dataset.removeSongLink);
+      button.disabled = true;
+      try {
+        await saveLibrary({ song_links: links });
+        toast("Tracks unlinked", "ok");
+      } catch (error) {
+        button.disabled = false;
         toast(error.message, "error");
       }
     }),
@@ -1796,6 +1901,8 @@ function streamsMarkup() {
     </section>
 
     ${matchingSongsMarkup()}
+
+    ${sharedGroupsMarkup()}
 
     <div class="stat-grid">
       <div class="stat"><span>Global streams</span><strong>${fmtFull(total)}</strong></div>

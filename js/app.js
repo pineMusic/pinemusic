@@ -242,9 +242,7 @@ function trackMarkup(release, track, index) {
          data-play-release="${esc(release.id)}" data-track-index="${index}" data-track-key="${esc(track.path)}"
          aria-label="Play ${esc(track.title)}">
       <span class="track__index">${playControl()}</span>
-      <span class="track__title">${esc(track.title)}${track.genres.length
-        ? `<span class="track__genres">${track.genres.map((id) => esc(store.genreName(id))).join(" · ")}</span>`
-        : ""}</span>
+      <span class="track__title">${esc(track.title)}${artistLink(release.artist)}</span>
       <span class="track__plays" data-plays-release="${esc(release.id)}" data-plays-track="${esc(track.path)}">${fmtFull(plays)}</span>
       <span class="track__time">
         <span class="track__actions">
