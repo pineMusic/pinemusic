@@ -82,10 +82,14 @@ create table if not exists public.artists (
   name text not null,
   bio text not null default '',
   image text not null default '',
+  banner text not null default '',
   links jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- Existing projects: adds the page banner column (safe to re-run).
+alter table public.artists add column if not exists banner text not null default '';
 
 alter table public.artists enable row level security;
 
@@ -129,6 +133,51 @@ create policy "Admins manage streams"
   using (public.is_admin())
   with check (public.is_admin());
 
+-- 3a. Daily buckets ------------------------------------------------
+-- One row per track per UTC day. The weekly figure is a rolling window
+-- over these rows: today's plays are added and the day that falls out of
+-- the window is dropped, so the number moves one day at a time.
+create table if not exists public.stream_daily (
+  release_id text not null,
+  track_path text not null,
+  day date not null default current_date,
+  plays bigint not null default 0 check (plays >= 0),
+  updated_at timestamptz not null default now(),
+  primary key (release_id, track_path, day)
+);
+
+create index if not exists stream_daily_day_idx on public.stream_daily (day desc);
+
+-- Existing projects: backfill is not possible, so daily buckets start
+-- from the day this is run.
+alter table public.stream_daily add column if not exists updated_at timestamptz not null default now();
+
+alter table public.stream_daily enable row level security;
+
+drop policy if exists "Daily streams are public" on public.stream_daily;
+create policy "Daily streams are public"
+  on public.stream_daily for select
+  using (true);
+
+drop policy if exists "Admins manage daily streams" on public.stream_daily;
+create policy "Admins manage daily streams"
+  on public.stream_daily for all
+  to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
+-- Per-track rolling window: plays in the last 7 days (today included),
+-- plus the first day ever recorded so the UI can wait for a full week.
+create or replace view public.track_stream_week as
+select release_id,
+       track_path,
+       sum(plays) filter (where day > current_date - 7)::bigint as week_plays,
+       min(day) as first_day
+from public.stream_daily
+ group by release_id, track_path;
+
+grant select on public.track_stream_week to anon, authenticated;
+
 -- The only way to write a stream: this atomic upsert. It is callable by
 -- anonymous visitors, but it cannot be used to read or reset anything.
 create or replace function public.increment_stream(p_release text, p_track text)
@@ -154,6 +203,13 @@ begin
         updated_at = now()
   returning plays into new_total;
 
+  -- Same play, also counted in today's bucket for the rolling week.
+  insert into public.stream_daily (release_id, track_path, day, plays)
+  values (p_release, p_track, current_date, 1)
+  on conflict (release_id, track_path, day) do update
+    set plays = public.stream_daily.plays + 1,
+        updated_at = now();
+
   return new_total;
 end;
 $$;
@@ -174,9 +230,9 @@ grant select on public.release_stream_totals to anon, authenticated;
 -- still needs the table privilege underneath. The dashboard editor adds
 -- these automatically; running the script through the Management API
 -- does not, so they are spelled out here.
-grant select on public.releases, public.artists, public.stream_counts
+grant select on public.releases, public.artists, public.stream_counts, public.stream_daily
   to anon, authenticated;
-grant insert, update, delete on public.releases, public.artists, public.stream_counts
+grant insert, update, delete on public.releases, public.artists, public.stream_counts, public.stream_daily
   to authenticated;
 
 -- ==================================================================

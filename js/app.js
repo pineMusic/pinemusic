@@ -117,6 +117,10 @@ function artistPortrait(artist, className = "") {
   return `<img class="artist-portrait ${className}" src="${esc(src)}" alt="${esc(artist.name)}" loading="lazy" decoding="async" />`;
 }
 
+function bannerUrl(artist) {
+  return artist.banner ? media.urlFor(artist.banner) : "";
+}
+
 function artistChip(artist) {
   return `
     <a class="artist-chip" href="#/artist/${encodeURIComponent(artist.id)}">
@@ -355,6 +359,9 @@ function renderArtist(slug) {
   const totalTracks = releases.reduce((sum, release) => sum + release.tracks.length, 0);
   const totalPlays = store.totalForArtist(artist);
   const portrait = portraitUrl(artist);
+  const banner = bannerUrl(artist);
+  const weeklyAverage = store.weeklyAverageForArtist(artist);
+  const weekPlays = store.weekTotalForArtist(artist);
   const links = artist.links.map((link) => ({ ...link, url: safeUrl(link.url) })).filter((link) => link.url);
   const topTracks = releases
     .flatMap((release) => release.tracks.map((track, index) => ({ release, track, index, plays: store.streamsFor(release.id, track.path) })))
@@ -365,7 +372,11 @@ function renderArtist(slug) {
   return `
     <article class="artist">
       <header class="release__head artist__head">
-        ${portrait ? `<div class="hero__wash" aria-hidden="true"><img src="${esc(portrait)}" alt=""></div>` : ""}
+        ${banner
+          ? `<div class="artist__banner" aria-hidden="true"><img src="${esc(banner)}" alt=""></div>`
+          : portrait
+            ? `<div class="hero__wash" aria-hidden="true"><img src="${esc(portrait)}" alt=""></div>`
+            : ""}
         <div class="artist__grid">
           <div class="artist__portrait">${artistPortrait(artist)}</div>
           <div class="artist__info">
@@ -376,6 +387,15 @@ function renderArtist(slug) {
               <span>${totalTracks} ${totalTracks === 1 ? "track" : "tracks"}</span>
               <span>${fmtFull(totalPlays)} streams</span>
             </p>
+            ${weeklyAverage !== null
+              ? `<div class="artist__stats">
+                  <div class="artist-stat">
+                    <span>Weekly average</span>
+                    <strong>${fmtFull(weeklyAverage)}</strong>
+                    <small>streams a day · ${fmtFull(weekPlays)} this week</small>
+                  </div>
+                </div>`
+              : ""}
             ${artist.bio ? `<p class="release__desc">${esc(artist.bio)}</p>` : ""}
             <div class="artist__actions">
               ${releases.length ? `<button class="btn btn--lime" data-play-release="${esc(releases[0].id)}">${icons.play}<span>Play</span></button>` : ""}
@@ -398,6 +418,44 @@ function renderArtist(slug) {
         </div>
       </section>` : ""}
     </article>`;
+}
+
+function popularTrackMarkup(entry, rank) {
+  const { release, track, index, metric, weekly } = entry;
+  return `
+    <div class="track track--top" role="button" tabindex="0"
+         data-play-release="${esc(release.id)}" data-track-index="${index}" data-track-key="${esc(track.path)}"
+         aria-label="Play ${esc(track.title)}">
+      <span class="track__rank">${String(rank + 1).padStart(2, "0")}</span>
+      <span class="track__thumb">${coverMarkup(release)}</span>
+      <span class="track__title">${esc(track.title)}<span class="track__inline-plays">${esc(release.title)} · ${esc(release.artist)}</span></span>
+      <span class="track__plays">${fmtFull(metric)}<em class="track__scale">${weekly ? "7d" : "all"}</em></span>
+      <span class="track__time" data-duration-for="${esc(track.path)}">—:—</span>
+    </div>`;
+}
+
+function renderPopular() {
+  const rows = store.popularTracks(25);
+  if (!rows.length) {
+    return `
+      <div class="empty">
+        <div class="empty__art">${icons.tree}</div>
+        <h1>Nothing popular yet</h1>
+        <p>Play something and it will show up here. Tracks are ranked on the rolling seven-day window.</p>
+      </div>`;
+  }
+
+  const weeklyCount = rows.filter((row) => row.weekly).length;
+  return `
+    <header class="page-head">
+      <span class="eyebrow">Popular</span>
+      <h1>What people are playing</h1>
+      <p>Ranked on the rolling seven-day average${weeklyCount < rows.length ? ", with tracks that have not completed a week falling back to all-time streams" : ""}.</p>
+    </header>
+    <div class="tracklist tracklist--top">${rows.map(popularTrackMarkup).join("")}</div>
+    <footer class="page-foot">
+      <span>7d = streams in the last seven days · all = all-time streams</span>
+    </footer>`;
 }
 
 function renderLibrary() {
@@ -555,6 +613,7 @@ function render() {
   else if (head === "release") html = renderRelease(param);
   else if (head === "artist") html = renderArtist(param);
   else if (head === "artists") html = renderArtists();
+  else if (head === "popular") html = renderPopular();
   else if (head === "library") html = renderLibrary();
   else if (head === "search") html = renderSearch();
   else html = missingState();
@@ -580,6 +639,7 @@ function documentTitle(route) {
     if (artist) return `${artist.name} · ${CONFIG.siteName}`;
   }
   if (head === "artists") return `Artists · ${CONFIG.siteName}`;
+  if (head === "popular") return `Popular · ${CONFIG.siteName}`;
   if (head === "library") return `Library · ${CONFIG.siteName}`;
   if (head === "search") return `Search · ${CONFIG.siteName}`;
   return `${CONFIG.siteName} — music from the pines`;

@@ -221,6 +221,12 @@ export const db = {
     return Array.isArray(rows) ? rows : [];
   },
 
+  /** Rolling 7-day window per track, with the first recorded day. */
+  async listWeekStreams() {
+    const rows = await rest("track_stream_week?select=release_id,track_path,week_plays,first_day");
+    return Array.isArray(rows) ? rows : [];
+  },
+
   /** Global, persistent counter: one row per track, incremented atomically in Postgres. */
   async incrementStream(releaseId, trackPath) {
     return rest("rpc/increment_stream", {

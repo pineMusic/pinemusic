@@ -19,6 +19,7 @@ export class MediaLibrary {
     this.tracks = [];
     this.visuals = [];
     this.artistImages = [];
+    this.banners = [];
     this.ready = false;
     this.loading = false;
     this.error = null;
@@ -100,9 +101,13 @@ export class MediaLibrary {
         .filter((entry) => entry.path.startsWith("artists/") && IMAGE_EXTENSIONS.test(entry.path))
         .map((entry) => ({ path: entry.path, name: entry.path.slice(8), size: entry.size }))
         .sort((a, b) => collator.compare(a.name, b.name));
+      const banners = files
+        .filter((entry) => entry.path.startsWith("banners/") && IMAGE_EXTENSIONS.test(entry.path))
+        .map((entry) => ({ path: entry.path, name: entry.path.slice(8), size: entry.size }))
+        .sort((a, b) => collator.compare(a.name, b.name));
 
-      saveStorage(sessionStorage, cacheKey, { at: Date.now(), branch: this.branch, covers, tracks, visuals, artistImages });
-      this.apply({ covers, tracks, visuals, artistImages }, this.branch);
+      saveStorage(sessionStorage, cacheKey, { at: Date.now(), branch: this.branch, covers, tracks, visuals, artistImages, banners });
+      this.apply({ covers, tracks, visuals, artistImages, banners }, this.branch);
     } catch (error) {
       this.error = error.message;
       if (!this.branch) this.branch = "main";
@@ -119,6 +124,7 @@ export class MediaLibrary {
     this.tracks = data.tracks || [];
     this.visuals = data.visuals || [];
     this.artistImages = data.artistImages || [];
+    this.banners = data.banners || [];
     this.ready = true;
     this.error = null;
   }

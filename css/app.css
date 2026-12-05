@@ -1243,6 +1243,76 @@ body.has-rail .now-rail {
   height: 13px;
 }
 
+.artist__head {
+  position: relative;
+  overflow: hidden;
+}
+
+.artist__banner {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 340px;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
+}
+
+.artist__banner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.6;
+}
+
+.artist__head .artist__grid {
+  position: relative;
+  z-index: 1;
+}
+
+.artist__stats {
+  margin-top: 18px;
+}
+
+.artist-stat {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(6px);
+}
+
+.artist-stat span {
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}
+
+.artist-stat strong {
+  font-family: var(--display);
+  font-size: 28px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.artist-stat small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.track__scale {
+  font-style: normal;
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+  margin-left: 5px;
+}
+
 .artist-row {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));

@@ -51,14 +51,17 @@ pineMusic-media/
 ├── visuals/
 │   ├── timberline.mp4      (optional now-playing loop)
 │   └── amber-static.jpg
-└── artists/
-    └── pinemusic.jpg       (optional artist page portrait)
+├── artists/
+│   └── pinemusic.jpg       (optional artist page portrait)
+└── banners/
+    └── pinemusic.jpg       (optional wide artist page banner)
 ```
 
 - `covers/` — `.jpg`, `.jpeg`, `.png`, `.webp`, `.avif`, `.gif`
 - `music/` — `.mp3`, `.wav`, `.m4a`, `.ogg`, `.flac`, `.aac`, `.opus`
 - `visuals/` — optional: `.mp4`, `.webm`, `.jpg`, `.png`, `.webp`, `.gif` shown in the now-playing panel beside the player
 - `artists/` — optional portraits (`.jpg`, `.png`, `.webp`, `.avif`, `.gif`) you can pick for an artist page
+- `banners/` — optional wide images for the top of an artist page (about 3:1, e.g. 1500×500)
 
 The site lists the repo through the GitHub API (cached for 15 minutes) and streams files from `raw.githubusercontent.com`. The repository must be public: audio players can't send an auth token to a private repo.
 
@@ -147,8 +150,11 @@ Every artist name used on a release automatically gets a page at `#/artist/<slug
 To customise it, open the master login → **Artists** → **Customize** (or **New artist profile**). You can set:
 
 - a **portrait** — pick one from `artists/` in the media repository or paste any URL;
+- a **banner** — a wide image from `banners/`, shown behind the header;
 - a **bio**;
 - **links** (Bandcamp, Instagram, YouTube…) shown as buttons on the page.
+
+Artist pages also show a **weekly average** once the artist has seven days of stream history (see below).
 
 The page is matched to releases by the artist's **name**, so keep the spelling identical to the name in each release. Renaming the profile updates the match; deleting a profile only removes the customisation, never the releases or counters.
 
@@ -163,6 +169,15 @@ Sign in at the master login, then **New release**:
 5. Save. The public site reads the new release on the next load.
 
 Deleting a release only removes the catalogue entry; the audio files stay in your repository.
+
+### Weekly streams and the Popular tab
+
+Every play is recorded twice: in the all-time counter and in a per-day bucket (`stream_daily`). The week is a **rolling seven-day window** — each new day is added and the day that falls out the back is dropped, so the number moves one day at a time instead of jumping once a week.
+
+- An artist page shows **Weekly average** = the plays across the window divided by seven, plus the window's total. It stays hidden until the artist has **seven full days** of history, so a new release does not show a misleading number.
+- **Popular** in the sidebar ranks tracks on that same window. A track that has a full week and plays is ranked by its weekly plays; a track without weekly data is ranked by its all-time stream count. The list marks each row `7d` or `all` so the two are never confused.
+
+Because the buckets start on the day the table is created, numbers only begin counting from then — past plays cannot be reconstructed into days. Re-run `supabase/schema.sql` once after updating to create `stream_daily` and the `track_stream_week` view.
 
 ### Setting or importing stream counts
 
@@ -203,6 +218,7 @@ No environment variables are needed — configuration is in `js/config.js` (it c
 - "Could not play" means the file path in the release no longer matches the repo, or the repo isn't public.
 - A save error mentioning row level security means the signed-in email isn't in `admin_emails`, or the session hasn't verified its 6-digit code.
 - An artist page with no releases means no release uses that artist name exactly — check spelling and capitalisation; the page matches on `slugify(name)`.
+- A missing weekly average is normal for the first week after the schema update: the rolling window needs seven days of daily buckets before it shows anything.
 - If you lose your authenticator, remove the TOTP factor in Supabase → Authentication → Users → Multi-factor and sign in again to re-enroll.
 
 ---

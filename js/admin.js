@@ -972,6 +972,12 @@ function artistImagePreview(value) {
   return `<img src="${esc(src)}" alt="Artist portrait preview" />`;
 }
 
+function artistBannerPreview(value) {
+  const src = value ? artistAssetUrl(String(value).trim()) : "";
+  if (!src) return `<div class="banner-preview__blank">${icons.tree}<span>No banner</span></div>`;
+  return `<img src="${esc(src)}" alt="Artist banner preview" />`;
+}
+
 function artistsMarkup() {
   const rows = artistRows();
   return `
@@ -1037,9 +1043,10 @@ function openArtistEditor(artist) {
         name: artist.name,
         bio: artist.bio || "",
         image: artist.image || "",
+        banner: artist.banner || "",
         links: (artist.links || []).map((link) => ({ ...link })),
       }
-    : { id: "", originalId: "", name: "", bio: "", image: "", links: [] };
+    : { id: "", originalId: "", name: "", bio: "", image: "", banner: "", links: [] };
   state.view = "artist-editor";
   renderPanel();
   window.scrollTo({ top: 0 });
@@ -1079,6 +1086,14 @@ function artistEditorMarkup() {
             <input id="artist-image" name="image" value="${esc(artist.image)}" placeholder="artists/pinemusic.jpg" />
           </label>
           <button type="button" class="ghost-btn" id="pick-artist-image">${icons.disc} Choose from artists/</button>
+
+          <span class="panel-label" style="margin-top:18px">Banner</span>
+          <div class="banner-preview" id="artist-banner-preview">${artistBannerPreview(artist.banner)}</div>
+          <label>
+            Banner path or URL
+            <input id="artist-banner" name="banner" value="${esc(artist.banner)}" placeholder="banners/pinemusic.jpg" />
+          </label>
+          <button type="button" class="ghost-btn" id="pick-artist-banner">${icons.disc} Choose from banners/</button>
         </aside>
       </div>
 
@@ -1148,6 +1163,12 @@ function bindArtistEditor() {
 
   $("#pick-artist-image").addEventListener("click", openArtistImagePicker);
 
+  $("#artist-banner").addEventListener("input", (event) => {
+    $("#artist-banner-preview").innerHTML = artistBannerPreview(event.target.value);
+  });
+
+  $("#pick-artist-banner").addEventListener("click", openArtistBannerPicker);
+
   const nameInput = $("#artist-form input[name='name']");
   nameInput.addEventListener("input", () => {
     const count = matchingReleases(nameInput.value).length;
@@ -1185,6 +1206,7 @@ async function saveArtist(event) {
     name,
     bio: String(data.get("bio") || "").trim(),
     image: String(data.get("image") || "").trim(),
+    banner: String(data.get("banner") || "").trim(),
     links,
   };
 
@@ -1208,6 +1230,31 @@ async function saveArtist(event) {
     button.disabled = false;
     button.textContent = "Save artist";
   }
+}
+
+async function openArtistBannerPicker() {
+  const modal = createModal("Choose a banner", "Images from banners/ in your media repository");
+  if (!(await ensureMedia(modal))) return;
+
+  if (!media.banners.length) {
+    modal.body.innerHTML = `<div class="notice-inline"><strong>No banners found</strong>Add wide .jpg, .png or .webp files to the <code>banners/</code> folder of your media repository, then refresh.</div>`;
+    return;
+  }
+
+  modal.body.innerHTML = `<div class="cover-grid">${media.banners.map((image) => `
+    <button type="button" class="cover-option cover-option--wide" data-artist-banner="${esc(image.path)}">
+      <img src="${esc(artistAssetUrl(image.path))}" alt="" loading="lazy" />
+      <span>${esc(image.name)}</span>
+    </button>`).join("")}</div>`;
+
+  modal.body.addEventListener("click", (event) => {
+    const option = event.target.closest("[data-artist-banner]");
+    if (!option) return;
+    const path = option.dataset.artistBanner;
+    $("#artist-banner").value = path;
+    $("#artist-banner-preview").innerHTML = artistBannerPreview(path);
+    closeModal();
+  });
 }
 
 async function openArtistImagePicker() {

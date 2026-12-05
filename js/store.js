@@ -45,6 +45,7 @@ export function normalizeArtist(row) {
     name,
     bio: row.bio || "",
     image: row.image || "",
+    banner: row.banner || "",
     links,
     created_at: row.created_at || null,
   };
@@ -66,6 +67,7 @@ export const store = {
   releases: [],
   artists: [],
   streams: {},
+  weekStreams: {},
   error: null,
   loaded: false,
   listeners: new Set(),
@@ -87,15 +89,17 @@ export const store = {
       this.releases = DEMO_RELEASES.map(normalizeRelease).sort(sortReleases);
       this.artists = DEMO_ARTISTS.map(normalizeArtist);
       this.streams = loadDemoStreams();
+      this.weekStreams = {};
       this.loaded = true;
       this.emit();
       return this;
     }
 
     try {
-      const [rows, streamRows, artistRows] = await Promise.all([
+      const [rows, streamRows, weekRows, artistRows] = await Promise.all([
         db.listReleases(),
         db.listStreams(),
+        db.listWeekStreams().catch(() => []),
         db.listArtists().catch(() => []),
       ]);
       this.releases = rows.map(normalizeRelease).sort(sortReleases);
@@ -105,11 +109,20 @@ export const store = {
         if (!row?.release_id || !row?.track_path) continue;
         this.streams[streamKey(row.release_id, row.track_path)] = Number(row.plays) || 0;
       }
+      this.weekStreams = {};
+      for (const row of weekRows) {
+        if (!row?.release_id || !row?.track_path) continue;
+        this.weekStreams[streamKey(row.release_id, row.track_path)] = {
+          week_plays: Number(row.week_plays) || 0,
+          first_day: row.first_day || "",
+        };
+      }
     } catch (error) {
       this.error = error.message;
       this.releases = [];
       this.artists = [];
       this.streams = {};
+      this.weekStreams = {};
     }
 
     this.loaded = true;
@@ -133,6 +146,48 @@ export const store = {
     return this.releases.reduce((sum, release) => sum + this.totalFor(release), 0);
   },
 
+  weekFor(releaseId, trackPath) {
+    return this.weekStreams[streamKey(releaseId, trackPath)] || null;
+  },
+
+  weekTotalFor(release) {
+    return release.tracks.reduce((sum, track) => sum + (this.weekFor(release.id, track.path)?.week_plays || 0), 0);
+  },
+
+  weekTotalForArtist(artist) {
+    return artist.releases.reduce((sum, release) => sum + this.weekTotalFor(release), 0);
+  },
+
+  /** Earliest day ever recorded for any of the artist's tracks, or "". */
+  artistFirstDay(artist) {
+    let first = "";
+    for (const release of artist.releases) {
+      for (const track of release.tracks) {
+        const day = this.weekFor(release.id, track.path)?.first_day;
+        if (day && (!first || day < first)) first = day;
+      }
+    }
+    return first;
+  },
+
+  /** True once a full seven-day window exists (first day 6+ days ago). */
+  hasWeekWindow(firstDay) {
+    if (!firstDay) return false;
+    const start = Date.parse(`${firstDay}T00:00:00Z`);
+    if (Number.isNaN(start)) return false;
+    return Date.now() - start >= 6 * 24 * 60 * 60 * 1000;
+  },
+
+  /**
+   * Rolling weekly average: plays across the last seven days divided by
+   * seven. Null until the artist has seven days of history, so a fresh
+   * account does not show a misleading number.
+   */
+  weeklyAverageForArtist(artist) {
+    if (!this.hasWeekWindow(this.artistFirstDay(artist))) return null;
+    return Math.round(this.weekTotalForArtist(artist) / 7);
+  },
+
   /** Saved profiles merged with every artist name used by a release. */
   artistEntries() {
     const entries = new Map();
@@ -144,6 +199,7 @@ export const store = {
         name: release.artist,
         bio: "",
         image: "",
+        banner: "",
         links: [],
         saved: false,
         releases: [],
@@ -157,6 +213,7 @@ export const store = {
         name: artist.name,
         bio: "",
         image: "",
+        banner: "",
         links: [],
         saved: false,
         releases: [],
@@ -164,6 +221,7 @@ export const store = {
       existing.name = artist.name;
       existing.bio = artist.bio;
       existing.image = artist.image;
+      existing.banner = artist.banner;
       existing.links = artist.links;
       existing.saved = true;
       entries.set(artist.id, existing);
@@ -190,6 +248,31 @@ export const store = {
       });
     }
     return rows.sort((a, b) => b.plays - a.plays).slice(0, limit);
+  },
+
+  /**
+   * Popular: ranked on the rolling week once a track has one, otherwise
+   * on its all-time stream count.
+   */
+  popularTracks(limit = 25) {
+    const rows = [];
+    for (const release of this.releases) {
+      release.tracks.forEach((track, index) => {
+        const total = this.streamsFor(release.id, track.path);
+        const week = this.weekFor(release.id, track.path);
+        const weekPlays = week && this.hasWeekWindow(week.first_day) ? week.week_plays : 0;
+        if (!total && !weekPlays) return;
+        rows.push({
+          release,
+          track,
+          index,
+          total,
+          weekly: weekPlays > 0,
+          metric: weekPlays > 0 ? weekPlays : total,
+        });
+      });
+    }
+    return rows.sort((a, b) => b.metric - a.metric || b.total - a.total).slice(0, limit);
   },
 
   /** Increment the global counter optimistically, then persist it. */
