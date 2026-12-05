@@ -2756,12 +2756,3 @@ body.has-rail .now-rail {
   white-space: pre-line;
 }
 
-.artist__foot {
-  display: flex;
-  justify-content: center;
-  margin: 34px 0 8px;
-}
-
-.artist__foot .verified-badge {
-  margin-top: 0;
-}
