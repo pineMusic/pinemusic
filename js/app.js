@@ -414,12 +414,6 @@ function renderArtist(slug) {
           <div class="artist__info">
             <span class="eyebrow">Artist</span>
             <h1 class="artist__name">${esc(artist.name)}</h1>
-            ${artist.verified
-              ? `<span class="verified-badge">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.4 14.6 4l3.1-.2.9 3 2.5 1.9-1.2 2.9 1.2 2.9-2.5 1.9-.9 3-3.1-.2L12 21.6 9.4 20l-3.1.2-.9-3-2.5-1.9 1.2-2.9L2.9 8.7l2.5-1.9.9-3 3.1.2Z" fill="currentColor"/><path d="m8.2 12.1 2.6 2.6 5-5.2" fill="none" stroke="#0a100c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                  Verified by pineMusic
-                </span>`
-              : ""}
             <p class="release__meta">
               <span>${releases.length} ${releases.length === 1 ? "release" : "releases"}</span>
               <span>${totalTracks} ${totalTracks === 1 ? "track" : "tracks"}</span>
@@ -464,6 +458,15 @@ function renderArtist(slug) {
           ? `<div class="grid">${visibleReleases.map(cardMarkup).join("")}</div>`
           : `<p class="empty-inline">Nothing here yet.</p>`}
       </section>
+
+      ${artist.verified
+        ? `<footer class="artist__foot">
+            <span class="verified-badge">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.4 14.6 4l3.1-.2.9 3 2.5 1.9-1.2 2.9 1.2 2.9-2.5 1.9-.9 3-3.1-.2L12 21.6 9.4 20l-3.1.2-.9-3-2.5-1.9 1.2-2.9L2.9 8.7l2.5-1.9.9-3 3.1.2Z" fill="currentColor"/><path d="m8.2 12.1 2.6 2.6 5-5.2" fill="none" stroke="#0a100c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Verified by pineMusic
+            </span>
+          </footer>`
+        : ""}
     </article>`;
 }
 

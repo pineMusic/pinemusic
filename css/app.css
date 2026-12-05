@@ -2749,3 +2749,19 @@ body.has-rail .now-rail {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/* Keep paragraph breaks from admin descriptions and bios */
+.release__desc,
+.hero__desc {
+  white-space: pre-line;
+}
+
+.artist__foot {
+  display: flex;
+  justify-content: center;
+  margin: 34px 0 8px;
+}
+
+.artist__foot .verified-badge {
+  margin-top: 0;
+}
