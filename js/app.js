@@ -253,7 +253,7 @@ function trackMarkup(release, track, index) {
     <div class="track" role="button" tabindex="0"
          data-play-release="${esc(release.id)}" data-track-index="${index}" data-track-key="${esc(track.path)}"
          aria-label="Play ${esc(track.title)}">
-      <span class="track__index">${playControl()}</span>
+      <span class="track__index"><span class="track__num">${index + 1}</span><span class="track__icon">${playControl()}</span></span>
       <span class="track__title">${esc(track.title)}${artistLink(release.artist)}</span>
       <span class="track__plays" data-plays-release="${esc(release.id)}" data-plays-track="${esc(track.path)}">${fmtFull(plays)}</span>
       <span class="track__time">
@@ -805,7 +805,7 @@ function playlistMarkup(playlist) {
         ${tracks.length
           ? tracks.map((track, index) => `
             <div class="track" role="button" tabindex="0" data-play-playlist-track="${esc(id)}" data-track-index="${index}" aria-label="Play ${esc(track.title)}">
-              <span class="track__index">${playControl()}</span>
+              <span class="track__index"><span class="track__num">${index + 1}</span><span class="track__icon">${playControl()}</span></span>
               <span class="track__title">${esc(track.title)}${artistLink(track.artist)}</span>
               <span class="track__plays"></span>
               <span class="track__time">
@@ -859,7 +859,7 @@ function publicPlaylistMarkup(id) {
         ${tracks.length
           ? tracks.map((track, index) => `
             <div class="track" role="button" tabindex="0" data-play-playlist-track="${esc(playlist.id)}" data-track-index="${index}" aria-label="Play ${esc(track.title)}">
-              <span class="track__index">${playControl()}</span>
+              <span class="track__index"><span class="track__num">${index + 1}</span><span class="track__icon">${playControl()}</span></span>
               <span class="track__title">${esc(track.title)}${artistLink(track.artist)}</span>
               <span class="track__plays"></span>
               <span class="track__time" data-duration-for="${esc(track.track_path)}">—:—</span>

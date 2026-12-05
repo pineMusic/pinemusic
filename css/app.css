@@ -1114,6 +1114,10 @@ body.has-rail .now-rail {
   font-variant-numeric: tabular-nums;
 }
 
+.track__num {
+  transition: opacity 0.16s;
+}
+
 .track__icon {
   position: absolute;
   inset: 0;
@@ -1121,6 +1125,7 @@ body.has-rail .now-rail {
   place-items: center;
   color: var(--text);
   opacity: 0;
+  transition: opacity 0.16s;
 }
 
 .track__icon svg {
