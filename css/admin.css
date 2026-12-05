@@ -1558,3 +1558,13 @@ textarea {
   width: 100%;
   height: 100%;
 }
+
+/* Folder label on visual picker options */
+.cover-option__group {
+  display: block;
+  font-style: normal;
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}

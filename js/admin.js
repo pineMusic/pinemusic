@@ -582,7 +582,7 @@ function editorMarkup() {
         <div class="panel-head" style="margin-bottom:12px">
           <div>
             <span class="panel-label" style="margin:0">Now-playing visual</span>
-            <p class="hint">Optional image or looping video shown beside the player while this release plays. Files come from <code>visuals/</code>.</p>
+            <p class="hint">Optional image or looping video shown beside the player while this release plays. Videos come from <code>visuals/</code>; any image in <code>covers/</code> works too.</p>
           </div>
         </div>
         <div class="visual-editor">
@@ -593,7 +593,7 @@ function editorMarkup() {
               <input id="visual-input" name="visual" value="${esc(release.visual)}" placeholder="visuals/timberline.mp4" />
             </label>
             <div class="visual-actions">
-              <button type="button" class="ghost-btn" id="pick-visual">${icons.disc} Choose from visuals/</button>
+              <button type="button" class="ghost-btn" id="pick-visual">${icons.disc} Choose a visual</button>
               <button type="button" class="ghost-btn" id="clear-visual">Clear</button>
             </div>
             <p class="hint">MP4, WebM, JPG, PNG, WebP or GIF. Leave empty to show the album cover.</p>
@@ -835,15 +835,20 @@ function visualPreviewMarkup(value) {
 }
 
 async function openVisualPicker() {
-  const modal = createModal("Choose a now-playing visual", "Images and videos from visuals/ in your media repository");
+  const modal = createModal("Choose a now-playing visual", "Videos from visuals/, or any image from covers/");
   if (!(await ensureMedia(modal))) return;
 
-  if (!media.visuals.length) {
-    modal.body.innerHTML = `<div class="notice-inline"><strong>No visuals found</strong>Add .mp4, .webm, .jpg or .png files to the <code>visuals/</code> folder of your media repository, then refresh.</div>`;
+  const options = [
+    ...media.visuals.map((file) => ({ ...file, group: "visuals" })),
+    ...media.covers.map((file) => ({ ...file, group: "covers" })),
+  ];
+
+  if (!options.length) {
+    modal.body.innerHTML = `<div class="notice-inline"><strong>Nothing to choose</strong>Add a video or image to <code>visuals/</code>, or a cover to <code>covers/</code>, then refresh.</div>`;
     return;
   }
 
-  modal.body.innerHTML = `<div class="cover-grid">${media.visuals.map((visual) => {
+  modal.body.innerHTML = `<div class="cover-grid">${options.map((visual) => {
     const src = media.urlFor(visual.path);
     const thumb = isVideoPath(src)
       ? `<div class="cover-option__video">${icons.play}</div>`
@@ -851,6 +856,7 @@ async function openVisualPicker() {
     return `<button type="button" class="cover-option" data-visual="${esc(visual.path)}">
       ${thumb}
       <span>${esc(visual.name)}</span>
+      <em class="cover-option__group">${esc(visual.group)}</em>
     </button>`;
   }).join("")}</div>`;
 
