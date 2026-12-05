@@ -452,6 +452,14 @@ function renderArtist(slug) {
   const banner = bannerUrl(artist);
   const bannerColor = hexColor(artist.banner_color);
   const weeklyStreams = store.weeklyStreamsForArtist(artist);
+  const weekDays = store.weekWindowDaysForArtist(artist);
+  const weekCaption = weekDays >= 7
+    ? "in the last seven days"
+    : weekDays >= 2
+      ? `in the last ${weekDays} days`
+      : weekDays === 1
+        ? "today"
+        : "no plays yet";
   const links = artist.links.map((link) => ({ ...link, url: safeUrl(link.url) })).filter((link) => link.url);
   const viewParam = getRoute().params.get("view") || "popular";
   const view = ["popular", "albums", "singles"].includes(viewParam) ? viewParam : "popular";
@@ -483,15 +491,13 @@ function renderArtist(slug) {
               <span>${totalTracks} ${totalTracks === 1 ? "track" : "tracks"}</span>
               <span>${fmtFull(totalPlays)} streams</span>
             </p>
-            ${weeklyStreams !== null
-              ? `<div class="artist__stats">
-                  <div class="artist-stat">
-                    <span>Weekly streams</span>
-                    <strong>${fmtFull(weeklyStreams)}</strong>
-                    <small>in the last seven days</small>
-                  </div>
-                </div>`
-              : ""}
+            <div class="artist__stats">
+              <div class="artist-stat">
+                <span>Weekly streams</span>
+                <strong>${fmtFull(weeklyStreams)}</strong>
+                <small>${weekCaption}</small>
+              </div>
+            </div>
             ${artist.bio ? `<p class="release__desc">${esc(artist.bio)}</p>` : ""}
             ${artist.verified
               ? `<span class="verified-badge">

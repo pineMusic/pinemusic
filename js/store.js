@@ -367,12 +367,26 @@ export const store = {
   },
 
   /**
-   * Rolling weekly streams: plays across the last seven days. Null until
-   * the artist has seven days of history, so a fresh account does not
-   * show a number built on a partial week.
+   * Days the current weekly window actually covers: seven once a full week
+   * of history exists, otherwise only the days counted so far.
+   */
+  weekWindowDays(firstDay) {
+    if (!firstDay) return 0;
+    const start = Date.parse(`${firstDay}T00:00:00Z`);
+    if (Number.isNaN(start)) return 0;
+    const days = Math.floor((Date.now() - start) / (24 * 60 * 60 * 1000)) + 1;
+    return Math.min(7, Math.max(1, days));
+  },
+
+  weekWindowDaysForArtist(artist) {
+    return this.weekWindowDays(this.artistFirstDay(artist));
+  },
+
+  /**
+   * Rolling weekly streams: plays across the last seven days, or across
+   * however many days the artist has so far while the first week fills up.
    */
   weeklyStreamsForArtist(artist) {
-    if (!this.hasWeekWindow(this.artistFirstDay(artist))) return null;
     return this.weekTotalForArtist(artist);
   },
 

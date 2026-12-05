@@ -155,7 +155,7 @@ To customise it, open the master login → **Artists** → **Customize** (or **N
 - a **bio**;
 - **links** (Bandcamp, Instagram, YouTube…) shown as buttons on the page.
 
-Artist pages also show **weekly streams** once the artist has seven days of stream history (see below).
+Artist pages also show **weekly streams** — the rolling seven-day window, or the days counted so far before the first week is complete (see below).
 
 The page is matched to releases by the artist's **name**, so keep the spelling identical to the name in each release. Renaming the profile updates the match; deleting a profile only removes the customisation, never the releases or counters.
 
@@ -183,7 +183,7 @@ Deleting a release only removes the catalogue entry; the audio files stay in you
 
 Every play is recorded twice: in the all-time counter and in a per-day bucket (`stream_daily`). The week is a **rolling seven-day window** — each new day is added and the day that falls out the back is dropped, so the number moves one day at a time instead of jumping once a week.
 
-- An artist page shows **Weekly streams** = the plays across the seven-day window. It stays hidden until the artist has **seven full days** of history, so a new release does not show a number built on a partial week.
+- An artist page shows **Weekly streams** = the plays across the seven-day window. Before the artist has **seven full days** of history the window is only as long as the history, so the number is that many days of plays and the caption says how many ("in the last 3 days", "today").
 - An artist page is one view: **Popular** tracks at the top, then the **Releases** section below. Popular ranks that artist's tracks on the same window: a track with a full week and plays is ranked by its weekly plays; a track without weekly data is ranked by its all-time stream count. Each row is marked `7d` or `all` so the two are never confused.
 - Releases has three filters: **Popular releases** (the default, most played first), **Albums**, and **Singles and EPs**.
 - The artist's weekly streams total stays in the header.
@@ -248,7 +248,7 @@ No environment variables are needed — configuration is in `js/config.js` (it c
 - "Could not play" means the file path in the release no longer matches the repo, or the repo isn't public.
 - A save error mentioning row level security means the signed-in email isn't in `admin_emails`, or the session hasn't verified its 6-digit code.
 - An artist page with no releases means no release uses that artist name exactly — check spelling and capitalisation; the page matches on `slugify(name)`.
-- A missing weekly average is normal for the first week after the schema update: the rolling window needs seven days of daily buckets before it shows anything.
+- A weekly number that looks low right after the schema update is normal: the rolling window only knows the days recorded since `stream_daily` exists, so early on it covers just those days.
 - If you lose your authenticator, remove the TOTP factor in Supabase → Authentication → Users → Multi-factor and sign in again to re-enroll.
 
 ---
