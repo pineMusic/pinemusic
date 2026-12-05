@@ -2,7 +2,7 @@ import { CONFIG } from "./config.js";
 import { db } from "./db.js";
 import { DEMO_ARTISTS, DEMO_RELEASES, loadDemoStreams, saveDemoStreams } from "./demo.js";
 import { trackTitleFromPath } from "./media.js";
-import { slugify } from "./lib.js";
+import { safeStorage, saveStorage, slugify, songKey } from "./lib.js";
 
 export function normalizeRelease(row) {
   const rawTracks = Array.isArray(row.tracks) ? row.tracks : [];
@@ -63,12 +63,39 @@ function streamKey(releaseId, trackPath) {
   return `${releaseId}::${trackPath}`;
 }
 
+/** The same song on a single and its album gets one group. */
+function songGroup(release, track) {
+  return `${slugify(release.artist)}::${songKey(track.title)}`;
+}
+
+/** When a song sits on several releases, the single is the one to show. */
+function preferCanonical(candidate, current) {
+  if (!current) return true;
+  const candidateSingle = candidate.type === "single";
+  const currentSingle = current.type === "single";
+  if (candidateSingle !== currentSingle) return candidateSingle;
+  const a = Date.parse(candidate.created_at || "") || 0;
+  const b = Date.parse(current.created_at || "") || 0;
+  return a <= b;
+}
+
+function normalizeSettings(rows) {
+  return { combine_songs: rows?.library?.combine_songs !== false };
+}
+
+const DEMO_SETTINGS_KEY = "pinemusic.settings";
+
 export const store = {
   demo: !db.configured,
   releases: [],
   artists: [],
   streams: {},
   weekStreams: {},
+  settings: { combine_songs: true },
+  songGroups: new Map(),
+  songMembers: new Map(),
+  songTotals: new Map(),
+  songWeeks: new Map(),
   error: null,
   loaded: false,
   listeners: new Set(),
@@ -91,18 +118,23 @@ export const store = {
       this.artists = DEMO_ARTISTS.map(normalizeArtist);
       this.streams = loadDemoStreams();
       this.weekStreams = {};
+      const demo = safeStorage(localStorage, DEMO_SETTINGS_KEY, null);
+      this.settings = { combine_songs: demo?.combine_songs !== false };
+      this.indexSongs();
       this.loaded = true;
       this.emit();
       return this;
     }
 
     try {
-      const [rows, streamRows, weekRows, artistRows] = await Promise.all([
+      const [rows, streamRows, weekRows, artistRows, settingsRows] = await Promise.all([
         db.listReleases(),
         db.listStreams(),
         db.listWeekStreams().catch(() => []),
         db.listArtists().catch(() => []),
+        db.getSettings().catch(() => ({})),
       ]);
+      this.settings = normalizeSettings(settingsRows);
       this.releases = rows.map(normalizeRelease).sort(sortReleases);
       this.artists = artistRows.map(normalizeArtist);
       this.streams = {};
@@ -124,11 +156,73 @@ export const store = {
       this.artists = [];
       this.streams = {};
       this.weekStreams = {};
+      this.settings = { combine_songs: true };
     }
 
+    this.indexSongs();
     this.loaded = true;
     this.emit();
     return this;
+  },
+
+  /** True when matching songs share their stream counts. */
+  get combineSongs() {
+    return this.settings.combine_songs !== false;
+  },
+
+  /**
+   * Group every track by artist + normalised title and total the group, so
+   * a single and the same song on an album report one number.
+   */
+  indexSongs() {
+    this.songGroups.clear();
+    this.songMembers.clear();
+    this.songTotals.clear();
+    this.songWeeks.clear();
+
+    for (const release of this.releases) {
+      for (const track of release.tracks) {
+        const key = streamKey(release.id, track.path);
+        const group = songGroup(release, track);
+        this.songGroups.set(key, group);
+        if (!this.songMembers.has(group)) this.songMembers.set(group, []);
+        this.songMembers.get(group).push(key);
+
+        this.songTotals.set(group, (this.songTotals.get(group) || 0) + (this.streams[key] || 0));
+
+        const week = this.weekStreams[key];
+        if (!week) continue;
+        const current = this.songWeeks.get(group) || { week_plays: 0, first_day: "" };
+        const firstDay = week.first_day && (!current.first_day || week.first_day < current.first_day)
+          ? week.first_day
+          : current.first_day;
+        this.songWeeks.set(group, {
+          week_plays: (current.week_plays || 0) + (Number(week.week_plays) || 0),
+          first_day: firstDay,
+        });
+      }
+    }
+  },
+
+  refreshGroupTotal(key) {
+    const group = this.songGroups.get(key);
+    if (!group) return;
+    const members = this.songMembers.get(group) || [key];
+    this.songTotals.set(group, members.reduce((sum, member) => sum + (this.streams[member] || 0), 0));
+  },
+
+  /** Turn matching-song stream sync on or off everywhere. */
+  async setCombineSongs(value) {
+    const enabled = Boolean(value);
+    if (this.demo) {
+      saveStorage(localStorage, DEMO_SETTINGS_KEY, { ...this.settings, combine_songs: enabled });
+    } else {
+      await db.saveSetting("library", { combine_songs: enabled });
+    }
+    this.settings = { ...this.settings, combine_songs: enabled };
+    this.indexSongs();
+    this.emit();
+    return enabled;
   },
 
   release(id) {
@@ -136,23 +230,65 @@ export const store = {
   },
 
   streamsFor(releaseId, trackPath) {
-    return this.streams[streamKey(releaseId, trackPath)] || 0;
+    const key = streamKey(releaseId, trackPath);
+    if (this.combineSongs) {
+      const group = this.songGroups.get(key);
+      if (group && this.songTotals.has(group)) return this.songTotals.get(group);
+    }
+    return this.streams[key] || 0;
   },
 
   totalFor(release) {
-    return release.tracks.reduce((sum, track) => sum + this.streamsFor(release.id, track.path), 0);
+    const seen = new Set();
+    let total = 0;
+    for (const track of release.tracks) {
+      if (this.combineSongs) {
+        const group = songGroup(release, track);
+        if (seen.has(group)) continue;
+        seen.add(group);
+      }
+      total += this.streamsFor(release.id, track.path);
+    }
+    return total;
   },
 
   totalAll() {
-    return this.releases.reduce((sum, release) => sum + this.totalFor(release), 0);
+    if (!this.combineSongs) return this.releases.reduce((sum, release) => sum + this.totalFor(release), 0);
+    const seen = new Set();
+    let total = 0;
+    for (const release of this.releases) {
+      for (const track of release.tracks) {
+        const group = songGroup(release, track);
+        if (seen.has(group)) continue;
+        seen.add(group);
+        total += this.streamsFor(release.id, track.path);
+      }
+    }
+    return total;
   },
 
   weekFor(releaseId, trackPath) {
-    return this.weekStreams[streamKey(releaseId, trackPath)] || null;
+    const key = streamKey(releaseId, trackPath);
+    if (this.combineSongs) {
+      const group = this.songGroups.get(key);
+      const merged = group ? this.songWeeks.get(group) : null;
+      if (merged) return merged;
+    }
+    return this.weekStreams[key] || null;
   },
 
   weekTotalFor(release) {
-    return release.tracks.reduce((sum, track) => sum + (this.weekFor(release.id, track.path)?.week_plays || 0), 0);
+    const seen = new Set();
+    let total = 0;
+    for (const track of release.tracks) {
+      if (this.combineSongs) {
+        const group = songGroup(release, track);
+        if (seen.has(group)) continue;
+        seen.add(group);
+      }
+      total += this.weekFor(release.id, track.path)?.week_plays || 0;
+    }
+    return total;
   },
 
   weekTotalForArtist(artist) {
@@ -241,13 +377,30 @@ export const store = {
   },
 
   totalForArtist(artist) {
-    return artist.releases.reduce((sum, release) => sum + this.totalFor(release), 0);
+    if (!this.combineSongs) return artist.releases.reduce((sum, release) => sum + this.totalFor(release), 0);
+    const seen = new Set();
+    let total = 0;
+    for (const release of artist.releases) {
+      for (const track of release.tracks) {
+        const group = songGroup(release, track);
+        if (seen.has(group)) continue;
+        seen.add(group);
+        total += this.streamsFor(release.id, track.path);
+      }
+    }
+    return total;
   },
 
   topTracks(limit = 5) {
     const rows = [];
+    const seen = new Set();
     for (const release of this.releases) {
       release.tracks.forEach((track, index) => {
+        if (this.combineSongs) {
+          const group = songGroup(release, track);
+          if (seen.has(group)) return;
+          seen.add(group);
+        }
         rows.push({ release, track, index, plays: this.streamsFor(release.id, track.path) });
       });
     }
@@ -260,22 +413,31 @@ export const store = {
    */
   popularTracksForArtist(artist, limit = 10) {
     const rows = [];
+    const canonical = new Map();
     for (const release of artist.releases) {
       release.tracks.forEach((track, index) => {
         const total = this.streamsFor(release.id, track.path);
         const week = this.weekFor(release.id, track.path);
         const weekPlays = week && this.hasWeekWindow(week.first_day) ? week.week_plays : 0;
         if (!total && !weekPlays) return;
-        rows.push({
+        const row = {
           release,
           track,
           index,
           total,
           weekly: weekPlays > 0,
           metric: weekPlays > 0 ? weekPlays : total,
-        });
+        };
+        if (!this.combineSongs) {
+          rows.push(row);
+          return;
+        }
+        const group = songGroup(release, track);
+        const current = canonical.get(group);
+        if (!current || preferCanonical(release, current.release)) canonical.set(group, row);
       });
     }
+    if (this.combineSongs) rows.push(...canonical.values());
     return rows.sort((a, b) => b.metric - a.metric || b.total - a.total).slice(0, limit);
   },
 
@@ -284,6 +446,7 @@ export const store = {
     const key = streamKey(releaseId, trackPath);
     const previous = this.streams[key] || 0;
     this.streams[key] = previous + 1;
+    this.refreshGroupTotal(key);
     this.emit();
 
     if (this.demo) {
@@ -294,10 +457,12 @@ export const store = {
     try {
       const value = await db.incrementStream(releaseId, trackPath);
       if (typeof value === "number") this.streams[key] = value;
+      this.refreshGroupTotal(key);
       this.emit();
       return this.streams[key];
     } catch (error) {
       this.streams[key] = previous;
+      this.refreshGroupTotal(key);
       this.emit();
       throw error;
     }

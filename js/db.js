@@ -235,6 +235,23 @@ export const db = {
     });
   },
 
+  /** Site-wide options, stored as { key: value } rows. */
+  async getSettings() {
+    const rows = await rest("site_settings?select=key,value");
+    const settings = {};
+    for (const row of Array.isArray(rows) ? rows : []) settings[row.key] = row.value;
+    return settings;
+  },
+
+  async saveSetting(key, value) {
+    const rows = await rest("site_settings?on_conflict=key&select=key,value", {
+      method: "POST",
+      body: [{ key, value, updated_at: new Date().toISOString() }],
+      prefer: "resolution=merge-duplicates,return=representation",
+    });
+    return rows?.[0] || { key, value };
+  },
+
   async listArtists() {
     const rows = await rest("artists?select=*&order=created_at.desc");
     return Array.isArray(rows) ? rows : [];

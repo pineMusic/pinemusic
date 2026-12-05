@@ -13,6 +13,7 @@ import {
   formatBytes,
   hexColor,
   slugify,
+  songKey,
   toast,
 } from "./lib.js";
 
@@ -23,6 +24,7 @@ const state = {
   artists: [],
   editingArtist: null,
   streams: {},
+  settings: { combine_songs: true },
   view: "releases",
   editing: null,
   loading: false,
@@ -100,13 +102,15 @@ async function gateSecondFactor() {
 }
 
 async function loadData() {
-  const [rows, streamRows, artistRows] = await Promise.all([
+  const [rows, streamRows, artistRows, settingsRows] = await Promise.all([
     db.listReleases(),
     db.listStreams(),
     db.listArtists().catch(() => []),
+    db.getSettings().catch(() => ({})),
   ]);
   state.releases = rows.map(normalizeRelease);
   state.artists = artistRows.map(normalizeArtist);
+  state.settings = { combine_songs: settingsRows?.library?.combine_songs !== false };
   state.streams = {};
   for (const row of streamRows) {
     if (!row?.release_id || !row?.track_path) continue;
@@ -120,6 +124,24 @@ function playsFor(releaseId, trackPath) {
 
 function totalPlays(release) {
   return release.tracks.reduce((sum, track) => sum + playsFor(release.id, track.path), 0);
+}
+
+/** Site-wide total, counting a matched song once instead of per release. */
+function libraryTotal() {
+  if (state.settings.combine_songs === false) {
+    return Object.values(state.streams).reduce((sum, value) => sum + value, 0);
+  }
+  const seen = new Set();
+  let total = 0;
+  for (const release of state.releases) {
+    for (const track of release.tracks) {
+      const group = `${slugify(release.artist)}::${songKey(track.title)}`;
+      if (seen.has(group)) continue;
+      seen.add(group);
+      total += playsFor(release.id, track.path);
+    }
+  }
+  return total;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1329,6 +1351,22 @@ async function openArtistImagePicker() {
 /* ------------------------------------------------------------------ */
 
 function bindStreams() {
+  $("#combine-songs")?.addEventListener("change", async (event) => {
+    const input = event.currentTarget;
+    const enabled = input.checked;
+    input.disabled = true;
+    try {
+      await db.saveSetting("library", { combine_songs: enabled });
+      state.settings = { ...state.settings, combine_songs: enabled };
+      renderPanel();
+      toast(enabled ? "Streams now combine matching songs" : "Each release keeps its own stream count", "ok");
+    } catch (error) {
+      input.checked = !enabled;
+      input.disabled = false;
+      toast(error.message, "error");
+    }
+  });
+
   $("#refresh-streams")?.addEventListener("click", async (event) => {
     const button = event.currentTarget;
     button.disabled = true;
@@ -1366,7 +1404,7 @@ function bindStreams() {
 }
 
 function streamsMarkup() {
-  const total = Object.values(state.streams).reduce((sum, value) => sum + value, 0);
+  const total = libraryTotal();
   const trackCount = state.releases.reduce((sum, release) => sum + release.tracks.length, 0);
   const releases = [...state.releases].sort((a, b) => totalPlays(b) - totalPlays(a));
 
@@ -1378,6 +1416,18 @@ function streamsMarkup() {
       </div>
       <button class="ghost-btn" id="refresh-streams">${icons.repeat} Refresh</button>
     </div>
+
+    <section class="setting-card">
+      <div class="setting-card__text">
+        <strong>Stream sync</strong>
+        <p>When a song comes out as a single and also sits on an album or EP, its plays are combined and the same number shows on both. Matching is automatic, by song title and artist. Turn it off to keep each release's counts separate.</p>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="combine-songs" ${state.settings.combine_songs !== false ? "checked" : ""} />
+        <span class="switch__track" aria-hidden="true"></span>
+        <span class="switch__text">Combine matching songs</span>
+      </label>
+    </section>
 
     <div class="stat-grid">
       <div class="stat"><span>Global streams</span><strong>${fmtFull(total)}</strong></div>

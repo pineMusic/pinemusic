@@ -181,6 +181,12 @@ Every play is recorded twice: in the all-time counter and in a per-day bucket (`
 
 Because the buckets start on the day the table is created, numbers only begin counting from then — past plays cannot be reconstructed into days. Re-run `supabase/schema.sql` once after updating to create `stream_daily` and the `track_stream_week` view.
 
+### Stream sync for matching songs
+
+A song that comes out as a single and also sits on an album or EP counts as **one song**. Matching is automatic — same artist plus the same normalised title — so guest credits, remaster tags and punctuation are ignored ("Song (feat. X)" matches "Song"; "Song (Live)" stays separate). The single, the album track and the artist **Popular** tab all show the combined total, and the song appears once in Popular, linked to the single.
+
+The **Streams** tab has a **Combine matching songs** switch. Turn it off to keep each release's plays separate. The choice is saved in Supabase (`site_settings`), so it applies to every visitor. Re-run `supabase/schema.sql` once after updating to create the table.
+
 ### Setting or importing stream counts
 
 Open the **Streams** tab, type a number next to any track and press **Set**. That writes the exact value to the global counter, so you can seed numbers from another platform or fix a mistake. Every listener sees the new total immediately.

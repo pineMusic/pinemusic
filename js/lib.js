@@ -56,6 +56,22 @@ export function fmtDate(value) {
   return date.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
 }
 
+/**
+ * Normalised song title, used to match a single with the same song on an
+ * album or EP. Guest credits, remaster/version tags and punctuation are
+ * ignored; parentheticals like "(Live)" stay distinct.
+ */
+export function songKey(title = "") {
+  return String(title)
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[([][^)\]]*\b(feat|ft|featuring|with|prod|remaster|remastered|deluxe|bonus|radio edit|album version|single version)\b[^)\]]*[)\]]/g, " ")
+    .replace(/\b(feat\.?|ft\.?|featuring|prod\.?)\b[\s\S]*$/, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
 export function slugify(value) {
   return String(value)
     .normalize("NFKD")

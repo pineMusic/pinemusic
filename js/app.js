@@ -172,7 +172,7 @@ function trackMarkup(release, track, index) {
         <span class="track__num">${index + 1}</span>
         <span class="track__icon">${icons.play}</span>
       </span>
-      <span class="track__title">${esc(track.title)}<span class="track__inline-plays">${fmtCount(plays)} streams</span></span>
+      <span class="track__title">${esc(track.title)}</span>
       <span class="track__plays" data-plays-release="${esc(release.id)}" data-plays-track="${esc(track.path)}">${fmtFull(plays)}</span>
       <span class="track__time" data-duration-for="${esc(track.path)}">—:—</span>
     </div>`;
@@ -539,7 +539,7 @@ function emptyState() {
     <div class="empty">
       <div class="empty__art">${icons.tree}</div>
       <h1>The forest is quiet</h1>
-      <p>No releases have been published yet. Open the master login, sign in and add your first album, EP or single.</p>
+      <p>No releases have been published yet. Check back soon.</p>
       ${store.demo ? `<p class="empty__hint">Add your Supabase URL, anon key and media repository to <code>js/config.js</code> to go live.</p>` : ""}
     </div>`;
 }
