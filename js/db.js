@@ -89,10 +89,14 @@ export const db = {
     return decodeJwt(token || readSession()?.access_token || "").aal || "aal1";
   },
 
-  /** TOTP factors on the signed-in account (requires a valid session). */
+  /**
+   * TOTP factors on the signed-in account (requires a valid session).
+   * Current GoTrue returns 405 for GET /factors; the same list is exposed
+   * as `factors` on the user object, so read it from there.
+   */
   async listFactors() {
-    const data = await authRequest("GET", "factors");
-    return [...(data?.totp || []), ...(data?.phone || []), ...(data?.all || [])];
+    const user = await authRequest("GET", "user");
+    return Array.isArray(user?.factors) ? user.factors : [];
   },
 
   async enrollTotp() {
