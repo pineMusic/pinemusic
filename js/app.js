@@ -1088,10 +1088,12 @@ function syncPlayer() {
   if (!state.seeking) {
     r.seek.value = duration ? String(Math.round((player.currentTime / duration) * 1000)) : "0";
   }
+  r.seek.style.setProperty("--range-fill", `${Math.max(0, Math.min(100, Number(r.seek.value) / 10))}%`);
   r.current.textContent = player.currentTime > 0 ? fmtDuration(player.currentTime) : "0:00";
   r.total.textContent = duration ? fmtDuration(duration) : "0:00";
 
   r.volume.value = String(Math.round((player.audio.muted ? 0 : player.audio.volume) * 100));
+  r.volume.style.setProperty("--range-fill", `${Math.max(0, Math.min(100, Number(r.volume.value)))}%`);
   r.mute.innerHTML = player.audio.muted || player.audio.volume === 0 ? icons.mute : icons.volume;
   r.mute.setAttribute("aria-label", player.audio.muted ? "Unmute" : "Mute");
 

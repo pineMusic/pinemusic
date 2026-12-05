@@ -1811,7 +1811,14 @@ body.has-rail .now-rail {
 .range::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
+  background:
+    linear-gradient(
+      to right,
+      var(--accent) 0%,
+      var(--accent) var(--range-fill, 0%),
+      rgba(255, 255, 255, 0.16) var(--range-fill, 0%),
+      rgba(255, 255, 255, 0.16) 100%
+    );
 }
 
 .range::-webkit-slider-thumb {
@@ -1835,6 +1842,12 @@ body.has-rail .now-rail {
   height: 4px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.16);
+}
+
+.range::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--accent);
 }
 
 .range::-moz-range-thumb {
