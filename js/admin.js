@@ -984,9 +984,21 @@ async function ensureMedia(modal) {
   return true;
 }
 
+function addMediaRefresh(container, reopen) {
+  container.innerHTML = `<button class="ghost-btn" type="button" data-media-refresh>${icons.repeat} Refresh files</button>`;
+  container.querySelector("[data-media-refresh]").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    button.textContent = "Refreshing…";
+    await media.load({ force: true });
+    reopen();
+  });
+}
+
 async function openCoverPicker() {
   const modal = createModal("Choose a cover", "Images from covers/ in your media repository");
   if (!(await ensureMedia(modal))) return;
+  addMediaRefresh(modal.foot, openCoverPicker);
 
   if (!media.covers.length) {
     modal.body.innerHTML = `<div class="notice-inline"><strong>No covers found</strong>Add .jpg, .png or .webp files to the <code>covers/</code> folder of your media repository, then refresh.</div>`;
@@ -1019,6 +1031,7 @@ function visualPreviewMarkup(value) {
 async function openVisualPicker() {
   const modal = createModal("Choose a now-playing visual", "Videos from visuals/, or any image from covers/");
   if (!(await ensureMedia(modal))) return;
+  addMediaRefresh(modal.foot, openVisualPicker);
 
   const options = [
     ...media.visuals.map((file) => ({ ...file, group: "visuals" })),
@@ -1058,6 +1071,7 @@ async function openTrackPicker() {
 
   if (!media.tracks.length) {
     modal.body.innerHTML = `<div class="notice-inline"><strong>No audio found</strong>Add .mp3, .wav, .m4a or .flac files to the <code>music/</code> folder of your media repository, then refresh.</div>`;
+    addMediaRefresh(modal.foot, openTrackPicker);
     return;
   }
 
@@ -1067,7 +1081,14 @@ async function openTrackPicker() {
   modal.body.innerHTML = `
     <input class="picker-search" id="picker-search" type="search" placeholder="Filter music files" autocomplete="off" />
     <div class="track-picker" id="track-picker"></div>`;
-  modal.foot.innerHTML = `<span class="hint" id="picker-count">0 selected</span><button class="primary-btn" id="add-tracks" disabled>Add selected</button>`;
+  modal.foot.innerHTML = `<button class="ghost-btn" type="button" id="picker-refresh">${icons.repeat} Refresh files</button><span class="hint" id="picker-count">0 selected</span><button class="primary-btn" id="add-tracks" disabled>Add selected</button>`;
+  $("#picker-refresh").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    button.textContent = "Refreshing…";
+    await media.load({ force: true });
+    openTrackPicker();
+  });
 
   const paint = (filter = "") => {
     const needle = filter.trim().toLowerCase();
@@ -1466,6 +1487,7 @@ async function saveArtist(event) {
 async function openArtistBannerPicker() {
   const modal = createModal("Choose a banner", "Images from banners/ in your media repository");
   if (!(await ensureMedia(modal))) return;
+  addMediaRefresh(modal.foot, openArtistBannerPicker);
 
   if (!media.banners.length) {
     modal.body.innerHTML = `<div class="notice-inline"><strong>No banners found</strong>Add wide .jpg, .png or .webp files to the <code>banners/</code> folder of your media repository, then refresh.</div>`;
@@ -1491,6 +1513,7 @@ async function openArtistBannerPicker() {
 async function openArtistImagePicker() {
   const modal = createModal("Choose a portrait", "Images from artists/ in your media repository");
   if (!(await ensureMedia(modal))) return;
+  addMediaRefresh(modal.foot, openArtistImagePicker);
 
   if (!media.artistImages.length) {
     modal.body.innerHTML = `<div class="notice-inline"><strong>No portraits found</strong>Add .jpg, .png or .webp files to the <code>artists/</code> folder of your media repository, then refresh.</div>`;

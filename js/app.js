@@ -429,16 +429,16 @@ function renderArtist(slug) {
                 </div>`
               : ""}
             ${artist.bio ? `<p class="release__desc">${esc(artist.bio)}</p>` : ""}
-            <div class="artist__actions">
-              ${releases.length ? `<button class="btn btn--lime" data-play-release="${esc(releases[0].id)}">${icons.play}<span>Play</span></button>` : ""}
-              ${links.map((link) => `<a class="btn btn--ghost" href="${esc(link.url)}" target="_blank" rel="noopener noreferrer">${esc(link.label)} ${icons.external}</a>`).join("")}
-            </div>
             ${artist.verified
               ? `<span class="verified-badge">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.4 14.6 4l3.1-.2.9 3 2.5 1.9-1.2 2.9 1.2 2.9-2.5 1.9-.9 3-3.1-.2L12 21.6 9.4 20l-3.1.2-.9-3-2.5-1.9 1.2-2.9L2.9 8.7l2.5-1.9.9-3 3.1.2Z" fill="currentColor"/><path d="m8.2 12.1 2.6 2.6 5-5.2" fill="none" stroke="#0a100c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
                   Verified by pineMusic
                 </span>`
               : ""}
+            <div class="artist__actions">
+              ${releases.length ? `<button class="btn btn--lime" data-play-release="${esc(releases[0].id)}">${icons.play}<span>Play</span></button>` : ""}
+              ${links.map((link) => `<a class="btn btn--ghost" href="${esc(link.url)}" target="_blank" rel="noopener noreferrer">${esc(link.label)} ${icons.external}</a>`).join("")}
+            </div>
           </div>
         </div>
       </header>

@@ -2,7 +2,7 @@ import { CONFIG } from "./config.js";
 import { encodePath, parseRepoUrl, safeStorage, saveStorage } from "./lib.js";
 
 const CACHE_KEY = "pinemusic.media.v1";
-const CACHE_TTL = 15 * 60 * 1000;
+const CACHE_TTL = 2 * 60 * 1000;
 const COVER_EXTENSIONS = /\.(jpe?g|png|webp|avif|gif)$/i;
 const AUDIO_EXTENSIONS = /\.(mp3|wav|m4a|ogg|oga|flac|aac|opus)$/i;
 const VISUAL_EXTENSIONS = /\.(mp4|webm|mov|m4v|jpe?g|png|webp|avif|gif)$/i;
@@ -133,6 +133,7 @@ export class MediaLibrary {
 async function githubFetch(path) {
   const response = await fetch(`https://api.github.com${path}`, {
     headers: { Accept: "application/vnd.github+json" },
+    cache: "no-store",
   });
   if (response.status === 403) {
     throw new Error("GitHub API rate limit reached. Try again in a few minutes.");
