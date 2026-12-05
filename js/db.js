@@ -1,0 +1,263 @@
+import { CONFIG } from "./config.js";
+import { safeStorage, saveStorage } from "./lib.js";
+
+const SESSION_KEY = "pinemusic.admin.session";
+
+function baseUrl() {
+  return String(CONFIG.supabaseUrl || "").replace(/\/+$/, "");
+}
+
+function anonKey() {
+  return CONFIG.supabaseAnonKey || "";
+}
+
+function readSession() {
+  const session = safeStorage(localStorage, SESSION_KEY, null);
+  if (!session?.access_token) return null;
+  return session;
+}
+
+function writeSession(session) {
+  if (!session) localStorage.removeItem(SESSION_KEY);
+  else saveStorage(localStorage, SESSION_KEY, session);
+}
+
+async function errorMessage(response) {
+  try {
+    const body = await response.json();
+    return body?.msg || body?.message || body?.error_description || body?.hint || `Request failed (${response.status})`;
+  } catch {
+    return `Request failed (${response.status})`;
+  }
+}
+
+function decodeJwt(token) {
+  try {
+    const payload = String(token).split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(payload));
+  } catch {
+    return {};
+  }
+}
+
+async function authRequest(method, path, { body, token } = {}) {
+  if (!db.configured) throw new Error("Supabase is not configured yet.");
+  const response = await fetch(`${baseUrl()}/auth/v1/${path}`, {
+    method,
+    headers: {
+      apikey: anonKey(),
+      Authorization: `Bearer ${token || readSession()?.access_token || anonKey()}`,
+      "Content-Type": "application/json",
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(await errorMessage(response));
+  const text = await response.text();
+  return text ? JSON.parse(text) : null;
+}
+
+async function rest(path, { method = "GET", body, prefer, token } = {}) {
+  if (!db.configured) throw new Error("Supabase is not configured yet.");
+  const bearer = token || readSession()?.access_token || anonKey();
+  const response = await fetch(`${baseUrl()}/rest/v1/${path}`, {
+    method,
+    headers: {
+      apikey: anonKey(),
+      Authorization: `Bearer ${bearer}`,
+      "Content-Type": "application/json",
+      ...(prefer ? { Prefer: prefer } : {}),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(await errorMessage(response));
+  if (response.status === 204) return null;
+  const text = await response.text();
+  return text ? JSON.parse(text) : null;
+}
+
+export const db = {
+  get configured() {
+    return Boolean(baseUrl() && anonKey());
+  },
+
+  getSession() {
+    return readSession();
+  },
+
+  /** Authenticator assurance level from the access token: "aal1" or "aal2". */
+  tokenLevel(token) {
+    return decodeJwt(token || readSession()?.access_token || "").aal || "aal1";
+  },
+
+  /** TOTP factors on the signed-in account (requires a valid session). */
+  async listFactors() {
+    const data = await authRequest("GET", "factors");
+    return [...(data?.totp || []), ...(data?.phone || []), ...(data?.all || [])];
+  },
+
+  async enrollTotp() {
+    return authRequest("POST", "factors", {
+      body: { factor_type: "totp", friendly_name: "pineMusic master login" },
+    });
+  },
+
+  /** Removes an unverified factor (GoTrue refuses verified ones). */
+  async deleteFactor(factorId) {
+    return authRequest("DELETE", `factors/${encodeURIComponent(factorId)}`);
+  },
+
+  async challengeFactor(factorId) {
+    return authRequest("POST", `factors/${encodeURIComponent(factorId)}/challenge`, { body: {} });
+  },
+
+  /** Verify a 6-digit code. On success the returned session is at aal2. */
+  async verifyFactor(factorId, challengeId, code) {
+    const data = await authRequest("POST", `factors/${encodeURIComponent(factorId)}/verify`, {
+      body: { challenge_id: challengeId, code },
+    });
+    if (!data?.access_token) return data;
+    const session = {
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
+      expires_at: Date.now() + (data.expires_in || 3600) * 1000,
+      email: data.user?.email || readSession()?.email,
+      user_id: data.user?.id || readSession()?.user_id,
+    };
+    writeSession(session);
+    return session;
+  },
+
+  /** Refresh the access token when it is close to expiring. */
+  async ensureSession() {
+    const session = readSession();
+    if (!session) return null;
+    if (session.expires_at && session.expires_at - Date.now() > 60_000) return session;
+    if (!session.refresh_token) {
+      writeSession(null);
+      return null;
+    }
+    const response = await fetch(`${baseUrl()}/auth/v1/token?grant_type=refresh_token`, {
+      method: "POST",
+      headers: { apikey: anonKey(), "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: session.refresh_token }),
+    });
+    if (!response.ok) {
+      writeSession(null);
+      return null;
+    }
+    const data = await response.json();
+    const next = {
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
+      expires_at: Date.now() + (data.expires_in || 3600) * 1000,
+      email: data.user?.email || session.email,
+      user_id: data.user?.id || session.user_id,
+    };
+    writeSession(next);
+    return next;
+  },
+
+  async signIn(email, password) {
+    if (!db.configured) throw new Error("Add your Supabase URL and anon key to js/config.js first.");
+    const response = await fetch(`${baseUrl()}/auth/v1/token?grant_type=password`, {
+      method: "POST",
+      headers: { apikey: anonKey(), "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+    if (!response.ok) {
+      const message = await errorMessage(response);
+      throw new Error(/invalid/i.test(message) ? "Wrong email or password." : message);
+    }
+    const data = await response.json();
+    const session = {
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
+      expires_at: Date.now() + (data.expires_in || 3600) * 1000,
+      email: data.user?.email || email,
+      user_id: data.user?.id,
+    };
+    writeSession(session);
+    return session;
+  },
+
+  async signOut() {
+    const session = readSession();
+    writeSession(null);
+    if (!session?.access_token || !db.configured) return;
+    try {
+      await fetch(`${baseUrl()}/auth/v1/logout`, {
+        method: "POST",
+        headers: { apikey: anonKey(), Authorization: `Bearer ${session.access_token}` },
+      });
+    } catch {
+      /* signing out locally is enough */
+    }
+  },
+
+  async listReleases() {
+    const rows = await rest("releases?select=*&order=created_at.desc");
+    return Array.isArray(rows) ? rows : [];
+  },
+
+  async saveRelease(release) {
+    const rows = await rest("releases?on_conflict=id&select=*", {
+      method: "POST",
+      body: [{ ...release, updated_at: new Date().toISOString() }],
+      prefer: "resolution=merge-duplicates,return=representation",
+    });
+    return rows?.[0] || release;
+  },
+
+  async deleteRelease(id) {
+    await rest(`releases?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
+  },
+
+  async listStreams() {
+    const rows = await rest("stream_counts?select=release_id,track_path,plays");
+    return Array.isArray(rows) ? rows : [];
+  },
+
+  /** Global, persistent counter: one row per track, incremented atomically in Postgres. */
+  async incrementStream(releaseId, trackPath) {
+    return rest("rpc/increment_stream", {
+      method: "POST",
+      body: { p_release: releaseId, p_track: trackPath },
+    });
+  },
+
+  async listArtists() {
+    const rows = await rest("artists?select=*&order=created_at.desc");
+    return Array.isArray(rows) ? rows : [];
+  },
+
+  async saveArtist(artist) {
+    const rows = await rest("artists?on_conflict=id&select=*", {
+      method: "POST",
+      body: [{ ...artist, updated_at: new Date().toISOString() }],
+      prefer: "resolution=merge-duplicates,return=representation",
+    });
+    return rows?.[0] || artist;
+  },
+
+  async deleteArtist(id) {
+    await rest(`artists?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
+  },
+
+  /** Admin override: set a track's counter to an exact number. */
+  async setStream(releaseId, trackPath, plays) {
+    const value = Math.max(0, Math.floor(Number(plays) || 0));
+    const rows = await rest("stream_counts?on_conflict=release_id,track_path&select=release_id,track_path,plays", {
+      method: "POST",
+      body: [
+        {
+          release_id: releaseId,
+          track_path: trackPath,
+          plays: value,
+          updated_at: new Date().toISOString(),
+        },
+      ],
+      prefer: "resolution=merge-duplicates,return=representation",
+    });
+    return rows?.[0] || { release_id: releaseId, track_path: trackPath, plays: value };
+  },
+};
