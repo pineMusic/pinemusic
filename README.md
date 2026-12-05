@@ -204,12 +204,16 @@ Open the **Streams** tab, type a number next to any track and press **Set**. Tha
 
 ### Listener accounts and playlists
 
-Anyone can create a free account from **Sign in** in the sidebar (or `#/account`). These accounts are listeners only: they can build private playlists, and nothing in that area can publish, edit or delete music. Every playlist row is owned by the account that created it and protected by row level security, so one listener cannot read another's playlists.
+Anyone can create a free account from **Sign in** in the sidebar (or `#/account`). These accounts are listeners only: they can build playlists, and nothing in that area can publish, edit or delete music. Every playlist row is owned by the account that created it and protected by row level security, so one listener cannot change another's playlists.
 
+- **Usernames.** Every account picks a username at sign-up: 4–19 characters, letters, numbers and underscore. Usernames are unique (case-insensitive) and public — they are the only identity a listener shows. Accounts created before usernames existed are asked to pick one the first time they sign in, and cannot use the site until they do.
+- **Public profiles.** A listener's profile lives at `#/u/<username>` and lists the playlists they have made public. No email address is ever exposed.
+- **Public playlists.** Open one of your playlists and press **Make public** to give it a public link and show it on your profile. Press **Make private** to take it back.
 - **+** on any track adds it to a playlist, or creates a new one in the same dialog.
-- The heart on any track toggles it in **Liked Songs**, an automatic playlist created with each account and impossible to delete.
-- Liked Songs and every other playlist are listed in the sidebar under the account, and live at `#/playlist/<id>` with play, remove and delete.
-- Sign-ups are enabled on the Supabase project with email confirmation turned off for this site, so a new account works immediately. Turn confirmations back on under Authentication → Providers → Email if you want to verify addresses first.
+- The heart on any track toggles it in **Liked Songs**, an automatic playlist created with each account and impossible to delete. Liked Songs always stays private.
+- Your playlists are listed in the sidebar under the account, and live at `#/playlist/<id>` with play, remove and delete.
+- Sign-ups are enabled on the Supabase project. If email confirmation is turned on, the username is kept and claimed automatically the first time the account signs in.
+- Re-run `supabase/schema.sql` once after updating to create `profiles`, add `playlists.is_public` and the public-read policies.
 
 ## 5. Deploy
 

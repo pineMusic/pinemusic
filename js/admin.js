@@ -27,6 +27,7 @@ const state = {
   genres: [],
   settings: { song_sync: {} },
   view: "releases",
+  search: "",
   editing: null,
   loading: false,
 };
@@ -448,6 +449,8 @@ function renderShell() {
       <span class="admin-badge">Master</span>
       <span class="admin-badge admin-badge--soft">2FA</span>
       <div class="abar__right">
+        <input class="abar__search" id="admin-search" type="search" placeholder="Search releases, artists, tracks"
+               aria-label="Search the catalogue" value="${esc(state.search)}" />
         <span class="abar__email">${esc(state.session?.email || "")}</span>
         <a class="ghost-btn" href="../index.html" target="_blank" rel="noopener">View site ${icons.external}</a>
         <button class="ghost-btn" id="sign-out">Sign out ${icons.logout}</button>
@@ -470,9 +473,21 @@ function renderShell() {
   $$("[data-tab]").forEach((tab) =>
     tab.addEventListener("click", () => {
       state.view = tab.dataset.tab;
+      clearAdminSearch();
       renderPanel();
     }),
   );
+
+  const search = $("#admin-search");
+  search?.addEventListener("input", () => {
+    state.search = search.value;
+    renderPanel();
+  });
+  search?.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    clearAdminSearch();
+    renderPanel();
+  });
 
   renderPanel();
 }
@@ -484,6 +499,13 @@ function renderPanel() {
   $$("[data-tab]").forEach((tab) => {
     tab.classList.toggle("is-active", tab.dataset.tab === (state.view === "editor" ? "releases" : state.view));
   });
+
+  const query = state.search.trim();
+  if (query) {
+    panel.innerHTML = adminSearchMarkup(query);
+    bindAdminSearch();
+    return;
+  }
 
   if (state.view === "streams") {
     panel.innerHTML = streamsMarkup();
@@ -513,6 +535,83 @@ function renderPanel() {
 
   panel.innerHTML = releasesMarkup();
   bindReleaseList();
+}
+
+/* ------------------------------------------------------------------ */
+/* search                                                             */
+/* ------------------------------------------------------------------ */
+
+function clearAdminSearch() {
+  state.search = "";
+  const input = $("#admin-search");
+  if (input) input.value = "";
+}
+
+function adminSearchMarkup(rawQuery) {
+  const query = rawQuery.toLowerCase();
+  const releases = state.releases.filter((release) =>
+    `${release.title} ${release.artist} ${typeLabel(release.type)} ${release.year || ""}`.toLowerCase().includes(query),
+  );
+  const artists = artistRows().filter((artist) =>
+    `${artist.name} ${artist.bio || ""}`.toLowerCase().includes(query),
+  );
+  const tracks = [];
+  for (const release of state.releases) {
+    for (const track of release.tracks) {
+      if (`${track.title} ${release.title}`.toLowerCase().includes(query)) tracks.push({ release, track });
+    }
+  }
+  const total = releases.length + artists.length + tracks.length;
+
+  return `
+    <div class="panel-head">
+      <div>
+        <h1>Search</h1>
+        <p>${total} ${total === 1 ? "match" : "matches"} for “${esc(rawQuery)}” · press Esc to clear</p>
+      </div>
+    </div>
+    ${releases.length
+      ? `<section class="search-group"><h2>Releases</h2>${releases.map((release) => `
+          <button class="search-row" type="button" data-edit="${esc(release.id)}">
+            <span>${esc(release.title)}</span>
+            <em>${typeLabel(release.type)}${release.year ? ` · ${release.year}` : ""} · ${fmtFull(totalPlays(release))} streams</em>
+          </button>`).join("")}</section>`
+      : ""}
+    ${artists.length
+      ? `<section class="search-group"><h2>Artists</h2>${artists.map((artist) => `
+          <button class="search-row" type="button" data-edit-artist="${esc(artist.id)}">
+            <span>${esc(artist.name)}</span>
+            <em>${artist.releases.length} ${artist.releases.length === 1 ? "release" : "releases"}${artist.saved ? "" : " · no profile"}</em>
+          </button>`).join("")}</section>`
+      : ""}
+    ${tracks.length
+      ? `<section class="search-group"><h2>Tracks</h2>${tracks.map(({ release, track }) => `
+          <button class="search-row" type="button" data-edit="${esc(release.id)}">
+            <span>${esc(track.title)}</span>
+            <em>${esc(release.title)}</em>
+          </button>`).join("")}</section>`
+      : ""}
+    ${total ? "" : `<div class="empty-admin"><strong>Nothing matched</strong>Try a title, an artist, a year or a type.</div>`}`;
+}
+
+function bindAdminSearch() {
+  $$("[data-edit]").forEach((button) =>
+    button.addEventListener("click", () => {
+      const release = state.releases.find((item) => item.id === button.dataset.edit);
+      if (!release) return;
+      clearAdminSearch();
+      openEditor(release);
+    }),
+  );
+
+  $$("[data-edit-artist]").forEach((button) =>
+    button.addEventListener("click", () => {
+      const artist = artistRows().find((row) => row.id === button.dataset.editArtist);
+      if (!artist) return;
+      clearAdminSearch();
+      openArtistEditor(artist);
+    }),
+  );
 }
 
 /* ------------------------------------------------------------------ */

@@ -4,6 +4,7 @@ import { Player } from "./player.js";
 import { store } from "./store.js";
 import { durationFor, onDuration, queueDuration } from "./durations.js";
 import { account } from "./account.js";
+import { db } from "./db.js";
 import { averageColors } from "./colors.js";
 import { icons } from "./icons.js";
 import {
@@ -17,6 +18,7 @@ import {
   debounce,
   hexColor,
   slugify,
+  saveStorage,
   toast,
 } from "./lib.js";
 
@@ -70,7 +72,14 @@ const FILTERS = [
   { id: "single", label: "Singles" },
 ];
 
-const state = { query: "", seeking: false, authMode: "signin" };
+const state = {
+  query: "",
+  seeking: false,
+  authMode: "signin",
+  users: new Map(),
+  usersLoading: new Set(),
+  publicPlaylists: new Map(),
+};
 let railKey = "";
 let tintUrl = "";
 let pageTintUrl = "";
@@ -477,7 +486,7 @@ function artistPopularRow(entry, rank) {
       <span class="track__rank">${String(rank + 1).padStart(2, "0")}</span>
       <span class="track__thumb">${coverMarkup(release)}</span>
       <span class="track__title">${esc(track.title)}${artistLink(release.artist)}</span>
-      <span class="track__plays">${fmtFull(metric)}<em class="track__scale">${weekly ? "7d" : "all"}</em></span>
+      <span class="track__plays">${fmtFull(metric)}</span>
       <span class="track__time" data-duration-for="${esc(track.path)}">—:—</span>
     </div>`;
 }
@@ -642,8 +651,9 @@ function authMarkup() {
       <form class="auth-form" id="auth-form">
         <label>Email <input type="email" name="email" autocomplete="email" required /></label>
         <label>Password <input type="password" name="password" minlength="6" autocomplete="${signup ? "new-password" : "current-password"}" required /></label>
+        ${signup ? `<label>Username <input type="text" name="username" minlength="4" maxlength="19" pattern="[A-Za-z0-9_]{4,19}" autocomplete="username" placeholder="pine_listener" required /></label>` : ""}
         <button class="btn btn--lime" type="submit">${signup ? "Create account" : "Sign in"}</button>
-        <p class="hint" id="auth-hint">${signup ? "At least 6 characters. Your playlists are private to your account." : ""}</p>
+        <p class="hint" id="auth-hint">${signup ? "At least 6 characters for the password. 4–19 characters for the username: letters, numbers and underscore. Your profile is public, your email is not." : ""}</p>
       </form>
     </section>`;
 }
@@ -658,21 +668,27 @@ function playlistCard(playlist) {
       </a>
       <div class="playlist-card__body">
         <a href="#/playlist/${encodeURIComponent(playlist.id)}"><strong>${esc(playlist.title)}</strong></a>
-        <span>${tracks.length} ${tracks.length === 1 ? "track" : "tracks"}</span>
+        <span>${tracks.length} ${tracks.length === 1 ? "track" : "tracks"}${playlist.is_public ? " · Public" : ""}</span>
       </div>
       ${playlist.is_liked ? "" : `<button class="icon-btn" type="button" data-delete-playlist="${esc(playlist.id)}" aria-label="Delete ${esc(playlist.title)}">${icons.close}</button>`}
     </article>`;
 }
 
 function accountMarkup() {
+  const username = account.username;
   return `
     <header class="page-head">
       <span class="eyebrow">Your account</span>
-      <h1>${esc(account.email)}</h1>
-      <p>Listener account · your playlists are private to you.</p>
+      <h1>${username ? `@${esc(username)}` : esc(account.email)}</h1>
+      <p>
+        ${username
+          ? `<a class="meta-link" href="#/u/${encodeURIComponent(username)}">View your public profile</a> · public playlists show there.`
+          : "Listener account · choose a username to get a public profile."}
+      </p>
     </header>
     <section class="section">
       <div class="section__head"><h2>Your playlists</h2><button class="ghost-btn" type="button" data-sign-out>Sign out</button></div>
+      <p class="hint">Open a playlist to make it public. Anyone with the link can then play it, and it appears on your profile.</p>
       <form class="playlist-new" data-new-playlist>
         <input name="title" placeholder="New playlist name" aria-label="New playlist name" maxlength="80" />
         <button class="btn btn--lime" type="submit">${icons.plus} Create</button>
@@ -684,18 +700,23 @@ function accountMarkup() {
 }
 
 function renderPlaylist(id) {
-  if (!account.signedIn) return authMarkup();
-  const playlist = account.playlist(id);
-  if (!playlist) {
-    return `
-      <div class="empty">
-        <div class="empty__art">${icons.disc}</div>
-        <h1>Playlist not found</h1>
-        <p>It may have been deleted, or it belongs to another account.</p>
-        <a class="btn btn--ghost" href="#/account">Back to your account</a>
-      </div>`;
-  }
+  const own = account.signedIn ? account.playlist(id) : null;
+  return own ? playlistMarkup(own) : publicPlaylistMarkup(id);
+}
 
+function playlistMissing() {
+  return `
+    <div class="empty">
+      <div class="empty__art">${icons.disc}</div>
+      <h1>Playlist not found</h1>
+      <p>It may have been deleted, or its owner has not shared it.</p>
+      <a class="btn btn--ghost" href="#/">Back to home</a>
+    </div>`;
+}
+
+/** The owner's view: make it public, remove tracks, delete it. */
+function playlistMarkup(playlist) {
+  const id = playlist.id;
   const tracks = account.tracksFor(id);
   return `
     <article class="release playlist-page">
@@ -707,10 +728,12 @@ function renderPlaylist(id) {
             <h1 class="release__title">${esc(playlist.title)}</h1>
             <p class="release__meta">
               <span>${tracks.length} ${tracks.length === 1 ? "track" : "tracks"}</span>
-              <span>Private to you</span>
+              <span>${playlist.is_liked ? "Private to you" : playlist.is_public ? "Public" : "Private to you"}</span>
+              ${account.username ? `<span><a class="meta-link" href="#/u/${encodeURIComponent(account.username)}">@${esc(account.username)}</a></span>` : ""}
             </p>
             <div class="release__actions">
               ${tracks.length ? `<button class="btn btn--lime" data-play-playlist="${esc(id)}">${icons.play}<span>Play</span></button>` : ""}
+              ${playlist.is_liked ? "" : `<button class="btn btn--ghost" type="button" data-toggle-public="${esc(id)}">${playlist.is_public ? "Make private" : "Make public"}</button>`}
               ${playlist.is_liked ? "" : `<button class="btn btn--ghost" type="button" data-delete-playlist="${esc(id)}">Delete playlist</button>`}
             </div>
           </div>
@@ -736,9 +759,154 @@ function renderPlaylist(id) {
     </article>`;
 }
 
+function playlistLoading() {
+  return `
+    <div class="empty">
+      <div class="empty__art">${icons.disc}</div>
+      <h1>Loading playlist…</h1>
+    </div>`;
+}
+
+/** A playlist someone else made public: read-only, no owner controls. */
+function publicPlaylistMarkup(id) {
+  const cached = state.publicPlaylists.get(id);
+  if (!cached || cached.loading) {
+    loadPublicPlaylist(id);
+    return playlistLoading();
+  }
+  if (cached.error || !cached.playlist) return playlistMissing();
+  const { playlist, tracks } = cached;
+  return `
+    <article class="release playlist-page">
+      <header class="release__head">
+        <div class="release__grid">
+          <div class="release__art"><div class="cover cover--blank">${icons.disc}</div></div>
+          <div class="release__info">
+            <span class="eyebrow">Public playlist</span>
+            <h1 class="release__title">${esc(playlist.title)}</h1>
+            <p class="release__meta">
+              <span>${tracks.length} ${tracks.length === 1 ? "track" : "tracks"}</span>
+              ${playlist.profile ? `<span><a class="meta-link" href="#/u/${encodeURIComponent(playlist.profile.username)}">@${esc(playlist.profile.username)}</a></span>` : ""}
+            </p>
+            <div class="release__actions">
+              ${tracks.length ? `<button class="btn btn--lime" data-play-playlist="${esc(playlist.id)}">${icons.play}<span>Play</span></button>` : ""}
+            </div>
+          </div>
+        </div>
+      </header>
+      <div class="tracklist">
+        <div class="tracklist__head"><span>#</span><span>Title</span><span class="ta-r">Plays</span><span class="ta-r">Time</span></div>
+        ${tracks.length
+          ? tracks.map((track, index) => `
+            <div class="track" role="button" tabindex="0" data-play-playlist-track="${esc(playlist.id)}" data-track-index="${index}" aria-label="Play ${esc(track.title)}">
+              <span class="track__index">${playControl()}</span>
+              <span class="track__title">${esc(track.title)}${artistLink(track.artist)}</span>
+              <span class="track__plays"></span>
+              <span class="track__time" data-duration-for="${esc(track.track_path)}">—:—</span>
+            </div>`).join("")
+          : `<p class="tracklist__empty">This playlist is empty.</p>`}
+      </div>
+    </article>`;
+}
+
+async function loadPublicPlaylist(id) {
+  if (state.publicPlaylists.get(id)?.loading) return;
+  state.publicPlaylists.set(id, { loading: true });
+  try {
+    const playlist = await db.getPlaylist(id);
+    if (!playlist) {
+      state.publicPlaylists.set(id, { error: true });
+    } else {
+      const [tracks, profile] = await Promise.all([
+        db.listPlaylistTracks(id).catch(() => []),
+        db.getProfileById(playlist.user_id).catch(() => null),
+      ]);
+      state.publicPlaylists.set(id, { playlist: { ...playlist, profile }, tracks });
+    }
+  } catch (error) {
+    state.publicPlaylists.set(id, { error: error.message });
+  }
+  const route = getRoute();
+  if (route.segments[0] === "playlist" && route.segments[1] === id) render();
+}
+
+/* public listener profiles */
+
+function renderUser(username) {
+  const key = String(username || "").toLowerCase();
+  const cached = state.users.get(key);
+  if (!cached) {
+    loadUser(key);
+    return `
+      <div class="empty">
+        <div class="empty__art">${icons.disc}</div>
+        <h1>Loading profile…</h1>
+      </div>`;
+  }
+  if (cached.error) {
+    return `
+      <div class="empty">
+        <div class="empty__art">${icons.disc}</div>
+        <h1>Profile not found</h1>
+        <p>${esc(cached.error)}</p>
+        <a class="btn btn--ghost" href="#/">Back to home</a>
+      </div>`;
+  }
+  const { profile, playlists } = cached;
+  const mine = Boolean(account.profile && account.profile.user_id === profile.user_id);
+  return `
+    <header class="page-head">
+      <span class="eyebrow">Listener</span>
+      <h1>@${esc(profile.username)}</h1>
+      <p>${playlists.length} public ${playlists.length === 1 ? "playlist" : "playlists"}${mine ? " · that's you" : ""}</p>
+    </header>
+    <section class="section">
+      <div class="section__head">
+        <h2>Public playlists</h2>
+        ${mine ? `<a class="ghost-btn" href="#/account">Your playlists</a>` : ""}
+      </div>
+      ${playlists.length
+        ? `<div class="playlist-grid">${playlists.map((playlist) => publicPlaylistCard(playlist, profile)).join("")}</div>`
+        : `<p class="empty-inline">Nothing shared yet.</p>`}
+    </section>`;
+}
+
+function publicPlaylistCard(playlist, profile) {
+  return `
+    <article class="playlist-card">
+      <a class="playlist-card__art" href="#/playlist/${encodeURIComponent(playlist.id)}"><span>${icons.disc}</span></a>
+      <div class="playlist-card__body">
+        <a href="#/playlist/${encodeURIComponent(playlist.id)}"><strong>${esc(playlist.title)}</strong></a>
+        <a class="track__sub" href="#/u/${encodeURIComponent(profile.username)}">@${esc(profile.username)}</a>
+      </div>
+    </article>`;
+}
+
+async function loadUser(name) {
+  if (state.users.has(name) || state.usersLoading.has(name)) return;
+  state.usersLoading.add(name);
+  try {
+    const profile = await db.getProfileByName(name);
+    if (!profile) {
+      state.users.set(name, { error: "No listener has that username." });
+    } else {
+      const playlists = await db.publicPlaylists(profile.user_id).catch(() => []);
+      state.users.set(name, { profile, playlists });
+    }
+  } catch (error) {
+    state.users.set(name, { error: error.message });
+  } finally {
+    state.usersLoading.delete(name);
+    const route = getRoute();
+    if (route.segments[0] === "u" && String(route.segments[1] || "").toLowerCase() === name) render();
+  }
+}
+
 function playPlaylist(id, startIndex = 0) {
-  const playlist = account.playlist(id);
-  const tracks = account.tracksFor(id);
+  const own = account.signedIn ? account.playlist(id) : null;
+  const external = state.publicPlaylists.get(id);
+  const playlist = own || external?.playlist;
+  const tracks = own ? account.tracksFor(id) : external?.tracks || [];
   if (!playlist || !tracks.length) return;
   const items = tracks.map((track) => ({
     path: track.track_path,
@@ -828,7 +996,11 @@ function closePlaylistPicker() {
 function syncAccount() {
   const pill = $("#account-pill");
   if (pill) {
-    pill.textContent = account.signedIn ? account.email.split("@")[0] || "Account" : "Sign in";
+    pill.textContent = account.signedIn
+      ? account.username
+        ? `@${account.username}`
+        : account.email.split("@")[0] || "Account"
+      : "Sign in";
     pill.classList.toggle("is-in", account.signedIn);
     pill.title = account.signedIn ? account.email : "Sign in or create a free account";
   }
@@ -849,9 +1021,10 @@ function syncAccount() {
   const custom = account.playlists.filter((playlist) => !playlist.is_liked);
   node.innerHTML = `
     <div class="account-head">
-      <strong>${esc(account.email)}</strong>
+      <strong>${esc(account.username ? `@${account.username}` : account.email)}</strong>
       <button type="button" class="account-signout" data-sign-out>Sign out</button>
     </div>
+    ${account.username ? `<a class="account-profile" href="#/u/${encodeURIComponent(account.username)}">Public profile</a>` : ""}
     <div class="account-playlists">
       ${liked
         ? `<a class="account-liked" href="#/playlist/${encodeURIComponent(liked.id)}">${heartIcon(true)}<span>Liked Songs</span><em>${account.tracksFor(liked.id).length}</em></a>`
@@ -860,6 +1033,34 @@ function syncAccount() {
       ${!liked && !custom.length ? `<span class="account-empty">No playlists yet</span>` : ""}
     </div>
     <a class="account-new" href="#/account">+ New playlist</a>`;
+
+  syncUsernameGate();
+}
+
+/** Existing accounts without a username cannot use the site until they pick one. */
+function syncUsernameGate() {
+  const existing = $("#username-gate");
+  if (!account.needsUsername) {
+    existing?.remove();
+    return;
+  }
+  if (existing) return;
+
+  const overlay = document.createElement("div");
+  overlay.className = "gate";
+  overlay.id = "username-gate";
+  overlay.innerHTML = `
+    <form class="gate__card" data-username-form>
+      <span class="eyebrow">One more step</span>
+      <h2>Pick your username</h2>
+      <p>Every listener gets a public profile. Your username is how people find it, and no two listeners can share one. 4–19 characters: letters, numbers and underscore.</p>
+      <input name="username" minlength="4" maxlength="19" pattern="[A-Za-z0-9_]{4,19}" placeholder="username" autocomplete="username" autofocus required />
+      <p class="form-error" id="username-error" hidden></p>
+      <button class="btn btn--lime" type="submit">Save username</button>
+      <button class="account-signout" type="button" data-sign-out>Sign out instead</button>
+    </form>`;
+  document.body.append(overlay);
+  overlay.querySelector("input")?.focus();
 }
 
 async function applyPageTint(url) {
@@ -940,6 +1141,7 @@ function render() {
   else if (head === "search") html = renderSearch();
   else if (head === "account") html = account.signedIn ? accountMarkup() : authMarkup();
   else if (head === "playlist") html = renderPlaylist(param);
+  else if (head === "u") html = renderUser(param);
   else html = missingState();
 
   refs.view.innerHTML = html;
@@ -977,6 +1179,7 @@ function documentTitle(route) {
     if (playlist) return `${playlist.title} · ${CONFIG.siteName}`;
     return `Playlist · ${CONFIG.siteName}`;
   }
+  if (head === "u" && param) return `@${param} · ${CONFIG.siteName}`;
   return `${CONFIG.siteName} — music from the pines`;
 }
 
@@ -1228,6 +1431,26 @@ function bindEvents() {
         .catch((error) => toast(error.message, "error"));
       return;
     }
+    const togglePublic = event.target.closest("[data-toggle-public]");
+    if (togglePublic) {
+      const id = togglePublic.dataset.togglePublic;
+      const playlist = account.playlist(id);
+      if (!playlist) return;
+      togglePublic.disabled = true;
+      account
+        .setPublic(id, !playlist.is_public)
+        .then((isPublic) => {
+          state.publicPlaylists.clear();
+          state.users.clear();
+          toast(isPublic ? "Playlist is public" : "Playlist is private", "ok");
+          render();
+        })
+        .catch((error) => {
+          togglePublic.disabled = false;
+          toast(error.message, "error");
+        });
+      return;
+    }
     const deletePlaylist = event.target.closest("[data-delete-playlist]");
     if (deletePlaylist) {
       if (!confirm("Delete this playlist? The music stays in the catalogue.")) return;
@@ -1366,18 +1589,26 @@ function bindEvents() {
       const data = new FormData(form);
       const email = String(data.get("email") || "").trim();
       const password = String(data.get("password") || "");
+      const username = String(data.get("username") || "").trim();
       const hint = $("#auth-hint");
       const button = form.querySelector("button[type='submit']");
       if (hint) hint.textContent = "";
+      if (state.authMode === "signup" && !/^[A-Za-z0-9_]{4,19}$/.test(username)) {
+        if (hint) hint.textContent = "Usernames are 4–19 characters: letters, numbers and underscore.";
+        return;
+      }
       if (button) button.disabled = true;
       try {
         if (state.authMode === "signup") {
+          // Kept so a confirmed-by-email account claims it on first sign-in.
+          saveStorage(localStorage, "pinemusic.pending.username", username);
           const result = await account.signUp(email, password);
           if (result?.needsConfirmation) {
-            if (hint) hint.textContent = "Check your email to confirm the account, then sign in.";
+            if (hint) hint.textContent = "Check your email to confirm the account, then sign in. Your username is waiting for you.";
             if (button) button.disabled = false;
             return;
           }
+          await account.chooseUsername(username).catch(() => {});
           toast("Account created", "ok");
         } else {
           await account.signIn(email, password);
@@ -1415,6 +1646,30 @@ function bindEvents() {
     toast("Signed out", "ok");
   });
 
+  document.addEventListener("submit", async (event) => {
+    const form = event.target.closest("[data-username-form]");
+    if (!form) return;
+    event.preventDefault();
+    const input = form.querySelector("input[name='username']");
+    const errorNode = form.querySelector("#username-error");
+    const button = form.querySelector("button[type='submit']");
+    if (errorNode) errorNode.hidden = true;
+    if (button) button.disabled = true;
+    try {
+      await account.chooseUsername(input.value);
+      toast("Username saved", "ok");
+      render();
+    } catch (error) {
+      if (errorNode) {
+        errorNode.textContent = error.message;
+        errorNode.hidden = false;
+      } else {
+        toast(error.message, "error");
+      }
+      if (button) button.disabled = false;
+    }
+  });
+
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") closePlaylistPicker();
   });
@@ -1427,7 +1682,7 @@ function bindEvents() {
   account.subscribe(() => {
     syncAccount();
     const head = getRoute().segments[0] || "";
-    if (head === "account" || head === "playlist") render();
+    if (head === "account" || head === "playlist" || head === "u") render();
   });
 
   player.subscribe(syncPlayer);

@@ -255,8 +255,74 @@ export const db = {
   },
 
   async listPlaylists() {
-    const rows = await rest("playlists?select=id,title,is_liked,created_at&order=created_at.asc");
+    const rows = await rest("playlists?select=id,title,is_liked,is_public,user_id,created_at&order=created_at.asc");
     return Array.isArray(rows) ? rows : [];
+  },
+
+  /** One public playlist row, readable by anyone when it is marked public. */
+  async getPlaylist(id) {
+    const rows = await rest(
+      `playlists?id=eq.${encodeURIComponent(id)}&select=id,title,is_liked,is_public,user_id,created_at&limit=1`,
+    );
+    return rows?.[0] || null;
+  },
+
+  async publicPlaylists(userId) {
+    const rows = await rest(
+      `playlists?select=id,title,is_liked,is_public,user_id,created_at&user_id=eq.${encodeURIComponent(userId)}&is_public=eq.true&order=created_at.asc`,
+    );
+    return Array.isArray(rows) ? rows : [];
+  },
+
+  async setPlaylistPublic(id, isPublic) {
+    const rows = await rest(`playlists?id=eq.${encodeURIComponent(id)}&select=id,title,is_liked,is_public,user_id,created_at`, {
+      method: "PATCH",
+      body: { is_public: Boolean(isPublic), updated_at: new Date().toISOString() },
+      prefer: "return=representation",
+    });
+    return rows?.[0] || null;
+  },
+
+  /** The signed-in account's id, taken from the access token. */
+  currentUserId() {
+    const session = readSession();
+    return decodeJwt(session?.access_token || "").sub || session?.user_id || "";
+  },
+
+  /** This account's profile row, or null until a username is chosen. */
+  async getProfile() {
+    const userId = this.currentUserId();
+    if (!userId) return null;
+    const rows = await rest(
+      `profiles?select=user_id,username&user_id=eq.${encodeURIComponent(userId)}&limit=1`,
+    );
+    return rows?.[0] || null;
+  },
+
+  /** Case-insensitive lookup for a public profile page. */
+  async getProfileByName(username) {
+    const rows = await rest(
+      `profiles?select=user_id,username&username=ilike.${encodeURIComponent(username)}&limit=1`,
+    );
+    return rows?.[0] || null;
+  },
+
+  async getProfileById(userId) {
+    const rows = await rest(
+      `profiles?select=user_id,username&user_id=eq.${encodeURIComponent(userId)}&limit=1`,
+    );
+    return rows?.[0] || null;
+  },
+
+  async saveProfile(username) {
+    const userId = this.currentUserId();
+    if (!userId) throw new Error("Sign in again to choose a username.");
+    const rows = await rest("profiles?on_conflict=user_id&select=user_id,username", {
+      method: "POST",
+      body: [{ user_id: userId, username, updated_at: new Date().toISOString() }],
+      prefer: "resolution=merge-duplicates,return=representation",
+    });
+    return rows?.[0] || { user_id: userId, username };
   },
 
   async createPlaylist(title, isLiked = false) {

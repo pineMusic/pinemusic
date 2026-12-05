@@ -1659,6 +1659,48 @@ textarea {
   .song-sync__row { flex-direction: column; align-items: flex-start; gap: 10px; }
 }
 
+/* Master search */
+.abar__search {
+  width: 240px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+.abar__search:focus { outline: none; border-color: rgba(201, 242, 107, 0.5); }
+.search-group { margin-bottom: 22px; }
+.search-group h2 {
+  margin: 0 0 8px;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}
+.search-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 11px 14px;
+  margin-bottom: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.search-row:hover { border-color: rgba(201, 242, 107, 0.45); }
+.search-row em { font-style: normal; font-size: 11.5px; color: var(--muted); text-align: right; }
+@media (max-width: 720px) {
+  .abar__search { width: 140px; }
+}
+
 /* Folder label on visual picker options */
 .cover-option__group {
   display: block;

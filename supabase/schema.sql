@@ -307,9 +307,12 @@ create table if not exists public.playlists (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   title text not null,
+  is_public boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.playlists add column if not exists is_public boolean not null default false;
 
 create index if not exists playlists_user_idx on public.playlists (user_id);
 
@@ -346,6 +349,54 @@ create policy "Owners manage playlist tracks"
   with check (exists (select 1 from public.playlists p where p.id = playlist_id and p.user_id = auth.uid()));
 
 grant select, insert, update, delete on public.playlist_tracks to authenticated;
+
+-- Public listener profiles -----------------------------------------
+-- One username per account. The username is the only public identity a
+-- listener has; their email stays private in auth.users.
+create table if not exists public.profiles (
+  user_id uuid primary key default auth.uid() references auth.users(id) on delete cascade,
+  username text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.profiles drop constraint if exists profiles_username_format;
+alter table public.profiles add constraint profiles_username_format
+  check (username ~ '^[A-Za-z0-9_]{4,19}$');
+
+-- Case-insensitive: one account per username, whatever the capitals.
+create unique index if not exists profiles_username_lower_idx on public.profiles (lower(username));
+
+alter table public.profiles enable row level security;
+
+drop policy if exists "Profiles are public" on public.profiles;
+create policy "Profiles are public"
+  on public.profiles for select to anon, authenticated using (true);
+
+drop policy if exists "Owners create their profile" on public.profiles;
+create policy "Owners create their profile"
+  on public.profiles for insert to authenticated with check (user_id = auth.uid());
+
+drop policy if exists "Owners rename their profile" on public.profiles;
+create policy "Owners rename their profile"
+  on public.profiles for update to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+grant select on public.profiles to anon, authenticated;
+grant insert, update on public.profiles to authenticated;
+
+-- Public playlists: readable by anyone, still owned by one account.
+drop policy if exists "Public playlists are readable" on public.playlists;
+create policy "Public playlists are readable"
+  on public.playlists for select to anon, authenticated using (is_public);
+
+drop policy if exists "Public playlist tracks are readable" on public.playlist_tracks;
+create policy "Public playlist tracks are readable"
+  on public.playlist_tracks for select to anon, authenticated
+  using (exists (select 1 from public.playlists p where p.id = playlist_id and p.is_public));
+
+grant select on public.playlists to anon;
+grant select on public.playlist_tracks to anon;
 
 -- The site's own artist page belongs to the master login.
 insert into public.artists (id, name, verified)
