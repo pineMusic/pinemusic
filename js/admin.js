@@ -11,6 +11,7 @@ import {
   fmtDate,
   fmtFull,
   formatBytes,
+  hexColor,
   slugify,
   toast,
 } from "./lib.js";
@@ -928,15 +929,17 @@ function artistRows() {
   for (const release of state.releases) {
     const id = slugify(release.artist);
     if (!id) continue;
-    const entry = rows.get(id) || { id, name: release.artist, bio: "", image: "", links: [], saved: false, releases: [] };
+    const entry = rows.get(id) || { id, name: release.artist, bio: "", image: "", banner: "", banner_color: "", links: [], saved: false, releases: [] };
     entry.releases.push(release);
     rows.set(id, entry);
   }
   for (const artist of state.artists) {
-    const entry = rows.get(artist.id) || { id: artist.id, name: artist.name, bio: "", image: "", links: [], saved: false, releases: [] };
+    const entry = rows.get(artist.id) || { id: artist.id, name: artist.name, bio: "", image: "", banner: "", banner_color: "", links: [], saved: false, releases: [] };
     entry.name = artist.name;
     entry.bio = artist.bio;
     entry.image = artist.image;
+    entry.banner = artist.banner;
+    entry.banner_color = artist.banner_color;
     entry.links = artist.links;
     entry.saved = true;
     rows.set(artist.id, entry);
@@ -972,10 +975,12 @@ function artistImagePreview(value) {
   return `<img src="${esc(src)}" alt="Artist portrait preview" />`;
 }
 
-function artistBannerPreview(value) {
+function artistBannerPreview(value, color) {
   const src = value ? artistAssetUrl(String(value).trim()) : "";
-  if (!src) return `<div class="banner-preview__blank">${icons.tree}<span>No banner</span></div>`;
-  return `<img src="${esc(src)}" alt="Artist banner preview" />`;
+  if (src) return `<img src="${esc(src)}" alt="Artist banner preview" />`;
+  const solid = hexColor(color);
+  if (solid) return `<div class="banner-preview__solid" style="background:${solid}"></div>`;
+  return `<div class="banner-preview__blank">${icons.tree}<span>No banner</span></div>`;
 }
 
 function artistsMarkup() {
@@ -1044,9 +1049,10 @@ function openArtistEditor(artist) {
         bio: artist.bio || "",
         image: artist.image || "",
         banner: artist.banner || "",
+        banner_color: artist.banner_color || "",
         links: (artist.links || []).map((link) => ({ ...link })),
       }
-    : { id: "", originalId: "", name: "", bio: "", image: "", banner: "", links: [] };
+    : { id: "", originalId: "", name: "", bio: "", image: "", banner: "", banner_color: "", links: [] };
   state.view = "artist-editor";
   renderPanel();
   window.scrollTo({ top: 0 });
@@ -1088,12 +1094,20 @@ function artistEditorMarkup() {
           <button type="button" class="ghost-btn" id="pick-artist-image">${icons.disc} Choose from artists/</button>
 
           <span class="panel-label" style="margin-top:18px">Banner</span>
-          <div class="banner-preview" id="artist-banner-preview">${artistBannerPreview(artist.banner)}</div>
+          <div class="banner-preview" id="artist-banner-preview">${artistBannerPreview(artist.banner, artist.banner_color)}</div>
           <label>
             Banner path or URL
             <input id="artist-banner" name="banner" value="${esc(artist.banner)}" placeholder="banners/pinemusic.jpg" />
           </label>
           <button type="button" class="ghost-btn" id="pick-artist-banner">${icons.disc} Choose from banners/</button>
+          <label>
+            Or a solid colour
+            <span class="color-row">
+              <input type="color" id="artist-banner-color-pick" value="${hexColor(artist.banner_color) || "#1b2a1e"}" aria-label="Pick a banner colour" />
+              <input id="artist-banner-color" name="banner_color" value="${esc(artist.banner_color)}" placeholder="#1b2a1e (optional)" spellcheck="false" autocomplete="off" />
+            </span>
+          </label>
+          <p class="hint">The image wins when both are set; the colour is used on its own otherwise.</p>
         </aside>
       </div>
 
@@ -1163,8 +1177,22 @@ function bindArtistEditor() {
 
   $("#pick-artist-image").addEventListener("click", openArtistImagePicker);
 
-  $("#artist-banner").addEventListener("input", (event) => {
-    $("#artist-banner-preview").innerHTML = artistBannerPreview(event.target.value);
+  const bannerInput = $("#artist-banner");
+  const bannerColorInput = $("#artist-banner-color");
+  const bannerColorPick = $("#artist-banner-color-pick");
+  const refreshBannerPreview = () => {
+    $("#artist-banner-preview").innerHTML = artistBannerPreview(bannerInput.value, bannerColorInput.value);
+  };
+
+  bannerInput.addEventListener("input", refreshBannerPreview);
+  bannerColorInput.addEventListener("input", () => {
+    const valid = hexColor(bannerColorInput.value);
+    if (valid) bannerColorPick.value = valid;
+    refreshBannerPreview();
+  });
+  bannerColorPick.addEventListener("input", () => {
+    bannerColorInput.value = bannerColorPick.value;
+    refreshBannerPreview();
   });
 
   $("#pick-artist-banner").addEventListener("click", openArtistBannerPicker);
@@ -1201,12 +1229,20 @@ async function saveArtist(event) {
     .map((link) => ({ label: String(link.label || "").trim() || "Link", url: String(link.url || "").trim() }))
     .filter((link) => link.url);
 
+  const rawColor = String(data.get("banner_color") || "").trim();
+  if (rawColor && !hexColor(rawColor)) {
+    hintNode.textContent = "Banner colour must be a hex value like #1b2a1e.";
+    hintNode.dataset.tone = "error";
+    return;
+  }
+
   const payload = {
     id,
     name,
     bio: String(data.get("bio") || "").trim(),
     image: String(data.get("image") || "").trim(),
     banner: String(data.get("banner") || "").trim(),
+    banner_color: hexColor(rawColor),
     links,
   };
 
@@ -1252,7 +1288,7 @@ async function openArtistBannerPicker() {
     if (!option) return;
     const path = option.dataset.artistBanner;
     $("#artist-banner").value = path;
-    $("#artist-banner-preview").innerHTML = artistBannerPreview(path);
+    $("#artist-banner-preview").innerHTML = artistBannerPreview(path, $("#artist-banner-color").value);
     closeModal();
   });
 }

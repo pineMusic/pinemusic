@@ -2185,3 +2185,7 @@ body.has-rail .now-rail {
     transition-duration: 0.001ms !important;
   }
 }
+
+.artist__banner--solid {
+  opacity: 0.85;
+}

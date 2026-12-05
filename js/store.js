@@ -46,6 +46,7 @@ export function normalizeArtist(row) {
     bio: row.bio || "",
     image: row.image || "",
     banner: row.banner || "",
+    banner_color: row.banner_color || "",
     links,
     created_at: row.created_at || null,
   };
@@ -200,6 +201,7 @@ export const store = {
         bio: "",
         image: "",
         banner: "",
+        banner_color: "",
         links: [],
         saved: false,
         releases: [],
@@ -214,6 +216,7 @@ export const store = {
         bio: "",
         image: "",
         banner: "",
+        banner_color: "",
         links: [],
         saved: false,
         releases: [],
@@ -222,6 +225,7 @@ export const store = {
       existing.bio = artist.bio;
       existing.image = artist.image;
       existing.banner = artist.banner;
+      existing.banner_color = artist.banner_color;
       existing.links = artist.links;
       existing.saved = true;
       entries.set(artist.id, existing);

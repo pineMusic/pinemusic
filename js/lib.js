@@ -7,6 +7,12 @@ export function esc(value = "") {
   return String(value).replace(/[&<>"']/g, (char) => ESCAPES[char]);
 }
 
+/** Valid #rgb, #rrggbb or #rrggbbaa colour, otherwise "". */
+export function hexColor(value = "") {
+  const color = String(value).trim();
+  return /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color) ? color.toLowerCase() : "";
+}
+
 export function fmtCount(value) {
   const n = Number(value) || 0;
   if (n < 1000) return String(n);

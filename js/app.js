@@ -13,6 +13,7 @@ import {
   fmtDuration,
   fmtFull,
   debounce,
+  hexColor,
   slugify,
   toast,
 } from "./lib.js";
@@ -360,6 +361,7 @@ function renderArtist(slug) {
   const totalPlays = store.totalForArtist(artist);
   const portrait = portraitUrl(artist);
   const banner = bannerUrl(artist);
+  const bannerColor = hexColor(artist.banner_color);
   const weeklyStreams = store.weeklyStreamsForArtist(artist);
   const links = artist.links.map((link) => ({ ...link, url: safeUrl(link.url) })).filter((link) => link.url);
   const tab = getRoute().params.get("tab") === "releases" ? "releases" : "popular";
@@ -370,9 +372,11 @@ function renderArtist(slug) {
       <header class="release__head artist__head">
         ${banner
           ? `<div class="artist__banner" aria-hidden="true"><img src="${esc(banner)}" alt=""></div>`
-          : portrait
-            ? `<div class="hero__wash" aria-hidden="true"><img src="${esc(portrait)}" alt=""></div>`
-            : ""}
+          : bannerColor
+            ? `<div class="artist__banner artist__banner--solid" style="background:${bannerColor}" aria-hidden="true"></div>`
+            : portrait
+              ? `<div class="hero__wash" aria-hidden="true"><img src="${esc(portrait)}" alt=""></div>`
+              : ""}
         <div class="artist__grid">
           <div class="artist__portrait">${artistPortrait(artist)}</div>
           <div class="artist__info">

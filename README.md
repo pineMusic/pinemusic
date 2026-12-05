@@ -151,6 +151,7 @@ To customise it, open the master login → **Artists** → **Customize** (or **N
 
 - a **portrait** — pick one from `artists/` in the media repository or paste any URL;
 - a **banner** — a wide image from `banners/`, shown behind the header;
+- a **banner colour** — a solid hex colour (for example `#1b2a1e`) used instead of an image when no banner image is set;
 - a **bio**;
 - **links** (Bandcamp, Instagram, YouTube…) shown as buttons on the page.
 

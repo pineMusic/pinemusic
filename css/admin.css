@@ -1531,3 +1531,30 @@ textarea {
   aspect-ratio: 3 / 1;
   object-fit: cover;
 }
+
+/* Banner colour field */
+.color-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.color-row input[type="color"] {
+  width: 46px;
+  height: 38px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel-2);
+  flex: none;
+}
+
+.color-row input:not([type="color"]) {
+  flex: 1;
+  min-width: 0;
+}
+
+.banner-preview__solid {
+  width: 100%;
+  height: 100%;
+}

@@ -83,6 +83,7 @@ create table if not exists public.artists (
   bio text not null default '',
   image text not null default '',
   banner text not null default '',
+  banner_color text not null default '',
   links jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -90,6 +91,7 @@ create table if not exists public.artists (
 
 -- Existing projects: adds the page banner column (safe to re-run).
 alter table public.artists add column if not exists banner text not null default '';
+alter table public.artists add column if not exists banner_color text not null default '';
 
 alter table public.artists enable row level security;
 
