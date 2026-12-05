@@ -881,7 +881,7 @@ async function applyTint(url) {
 
   const deep = colors ? colors.deep : "rgba(19, 29, 21, 0.5)";
   const next = layers[(tintLayer + 1) % layers.length];
-  next.style.background = `linear-gradient(180deg, ${deep} 0%, rgba(7, 10, 8, 0.45) 58%, rgba(7, 10, 8, 0.15) 100%)`;
+  next.style.background = `linear-gradient(180deg, ${deep} 0%, rgba(7, 10, 8, 0.55) 52%, rgba(7, 10, 8, 0.22) 100%)`;
   next.classList.add("is-on");
   layers[tintLayer % layers.length].classList.remove("is-on");
   tintLayer = (tintLayer + 1) % layers.length;
