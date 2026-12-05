@@ -296,6 +296,7 @@ code {
 /* ------------------------------ now rail -------------------------- */
 
 .now-rail {
+  position: relative;
   display: none;
   flex-direction: column;
   gap: 0;
@@ -303,13 +304,7 @@ code {
   min-height: 0;
   padding: 0 0 24px;
   border-left: 1px solid var(--line);
-  background:
-    linear-gradient(
-      180deg,
-      var(--tint-deep, rgba(19, 29, 21, 0.5)) 0%,
-      rgba(7, 10, 8, 0.45) 58%,
-      rgba(7, 10, 8, 0.15) 100%
-    );
+  background: var(--bg);
   overflow-y: auto;
   scrollbar-width: thin;
 }
@@ -322,10 +317,24 @@ body.has-rail .now-rail {
   display: flex;
 }
 
+.now-rail__tint {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.65s ease;
+}
+
+.now-rail__tint.is-on {
+  opacity: 1;
+}
+
 .now-rail__media {
   position: relative;
+  z-index: 1;
   width: 100%;
-  aspect-ratio: 1 / 1;
+  aspect-ratio: 4 / 5;
   flex: none;
   border-radius: 0;
   overflow: hidden;

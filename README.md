@@ -184,8 +184,9 @@ Deleting a release only removes the catalogue entry; the audio files stay in you
 Every play is recorded twice: in the all-time counter and in a per-day bucket (`stream_daily`). The week is a **rolling seven-day window** — each new day is added and the day that falls out the back is dropped, so the number moves one day at a time instead of jumping once a week.
 
 - An artist page shows **Weekly streams** = the plays across the seven-day window. It stays hidden until the artist has **seven full days** of history, so a new release does not show a number built on a partial week.
-- Each artist page has **Popular** and **Releases** tabs. Popular ranks that artist's tracks on the same window: a track with a full week and plays is ranked by its weekly plays; a track without weekly data is ranked by its all-time stream count. Each row is marked `7d` or `all` so the two are never confused.
-- The artist's weekly streams total stays in the header; the tabs only change the section below it.
+- An artist page is one view: **Popular** tracks at the top, then the **Releases** section below. Popular ranks that artist's tracks on the same window: a track with a full week and plays is ranked by its weekly plays; a track without weekly data is ranked by its all-time stream count. Each row is marked `7d` or `all` so the two are never confused.
+- Releases has three filters: **Popular releases** (the default, most played first), **Albums**, and **Singles and EPs**.
+- The artist's weekly streams total stays in the header.
 
 Because the buckets start on the day the table is created, numbers only begin counting from then — past plays cannot be reconstructed into days. Re-run `supabase/schema.sql` once after updating to create `stream_daily` and the `track_stream_week` view.
 

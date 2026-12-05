@@ -382,8 +382,15 @@ function renderArtist(slug) {
   const bannerColor = hexColor(artist.banner_color);
   const weeklyStreams = store.weeklyStreamsForArtist(artist);
   const links = artist.links.map((link) => ({ ...link, url: safeUrl(link.url) })).filter((link) => link.url);
-  const tab = getRoute().params.get("tab") === "releases" ? "releases" : "popular";
+  const viewParam = getRoute().params.get("view") || "popular";
+  const view = ["popular", "albums", "singles"].includes(viewParam) ? viewParam : "popular";
   const popularRows = store.popularTracksForArtist(artist, 10);
+  const byPopularity = [...releases].sort((a, b) => store.totalFor(b) - store.totalFor(a));
+  const visibleReleases = view === "albums"
+    ? releases.filter((release) => release.type === "album")
+    : view === "singles"
+      ? releases.filter((release) => release.type !== "album")
+      : byPopularity;
 
   return `
     <article class="artist">
@@ -429,24 +436,27 @@ function renderArtist(slug) {
         </div>
       </header>
 
-      <div class="pills artist-tabs">
-        <a class="pill ${tab === "popular" ? "is-active" : ""}" href="#/artist/${encodeURIComponent(artist.id)}?tab=popular">Popular</a>
-        <a class="pill ${tab === "releases" ? "is-active" : ""}" href="#/artist/${encodeURIComponent(artist.id)}?tab=releases">Releases</a>
-      </div>
+      <section class="section">
+        <div class="section__head"><h2>Popular</h2><span class="section__meta">Rolling 7 days, then all-time</span></div>
+        ${popularRows.length
+          ? `<div class="tracklist tracklist--top">${popularRows.map(artistPopularRow).join("")}</div>`
+          : `<p class="empty-inline">No plays yet. Tracks are ranked as people listen.</p>`}
+      </section>
 
-      ${tab === "popular"
-        ? `<section class="section">
-            <div class="section__head"><h2>Popular</h2><span class="section__meta">Rolling 7 days, then all-time</span></div>
-            ${popularRows.length
-              ? `<div class="tracklist tracklist--top">${popularRows.map(artistPopularRow).join("")}</div>`
-              : `<p class="empty-inline">No plays yet. Tracks are ranked as people listen.</p>`}
-          </section>`
-        : `<section class="section">
-            <div class="section__head"><h2>Releases</h2></div>
-            ${releases.length
-              ? `<div class="grid">${releases.map(cardMarkup).join("")}</div>`
-              : `<p class="empty-inline">No releases yet.</p>`}
-          </section>`}
+      <section class="section">
+        <div class="section__head">
+          <h2>Releases</h2>
+          <span class="section__meta">${view === "popular" ? "Most played first" : view === "albums" ? "Albums" : "Singles and EPs"}</span>
+        </div>
+        <div class="pills artist-tabs">
+          <a class="pill ${view === "popular" ? "is-active" : ""}" href="#/artist/${encodeURIComponent(artist.id)}?view=popular">Popular releases</a>
+          <a class="pill ${view === "albums" ? "is-active" : ""}" href="#/artist/${encodeURIComponent(artist.id)}?view=albums">Albums</a>
+          <a class="pill ${view === "singles" ? "is-active" : ""}" href="#/artist/${encodeURIComponent(artist.id)}?view=singles">Singles and EPs</a>
+        </div>
+        ${visibleReleases.length
+          ? `<div class="grid">${visibleReleases.map(cardMarkup).join("")}</div>`
+          : `<p class="empty-inline">Nothing here yet.</p>`}
+      </section>
     </article>`;
 }
 
@@ -851,28 +861,30 @@ async function applyPageTint(url) {
   root.style.setProperty("--page-tint", colors ? colors.deep : "transparent");
 }
 
+let tintLayer = 0;
+
+/** Crossfade the rail tint between songs using two stacked layers. */
 async function applyTint(url) {
-  const root = document.documentElement;
+  const layers = $$(".now-rail [data-rail-tint]");
+  if (!layers.length) return;
+
   if (!url) {
     tintUrl = "";
-    root.style.removeProperty("--tint-glow");
-    root.style.removeProperty("--tint-base");
-    root.style.removeProperty("--tint-deep");
+    layers.forEach((layer) => layer.classList.remove("is-on"));
     return;
   }
   if (url === tintUrl) return;
   tintUrl = url;
+
   const colors = await averageColors(url);
   if (url !== tintUrl) return;
-  if (!colors) {
-    root.style.removeProperty("--tint-glow");
-    root.style.removeProperty("--tint-base");
-    root.style.removeProperty("--tint-deep");
-    return;
-  }
-  root.style.setProperty("--tint-glow", colors.glow);
-  root.style.setProperty("--tint-base", colors.base);
-  root.style.setProperty("--tint-deep", colors.deep);
+
+  const deep = colors ? colors.deep : "rgba(19, 29, 21, 0.5)";
+  const next = layers[(tintLayer + 1) % layers.length];
+  next.style.background = `linear-gradient(180deg, ${deep} 0%, rgba(7, 10, 8, 0.45) 58%, rgba(7, 10, 8, 0.15) 100%)`;
+  next.classList.add("is-on");
+  layers[tintLayer % layers.length].classList.remove("is-on");
+  tintLayer = (tintLayer + 1) % layers.length;
 }
 
 /* ------------------------------------------------------------------ */
