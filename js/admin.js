@@ -25,7 +25,7 @@ const state = {
   editingArtist: null,
   streams: {},
   genres: [],
-  settings: { combine_songs: true },
+  settings: { song_sync: {} },
   view: "releases",
   editing: null,
   loading: false,
@@ -168,7 +168,8 @@ async function loadData() {
   state.genres = Array.isArray(genreRows) ? genreRows : [];
   state.releases = rows.map(normalizeRelease);
   state.artists = artistRows.map(normalizeArtist);
-  state.settings = { combine_songs: settingsRows?.library?.combine_songs !== false };
+  const syncMap = settingsRows?.library?.song_sync;
+  state.settings = { song_sync: syncMap && typeof syncMap === "object" ? { ...syncMap } : {} };
   state.streams = {};
   for (const row of streamRows) {
     if (!row?.release_id || !row?.track_path) continue;
@@ -180,22 +181,44 @@ function playsFor(releaseId, trackPath) {
   return state.streams[`${releaseId}::${trackPath}`] || 0;
 }
 
+const songGroupOf = (release, track) => `${slugify(release.artist)}::${songKey(track.title)}`;
+
+/** False only when this song was switched off in the Stream sync list. */
+function songSynced(group) {
+  return state.settings.song_sync[group] !== false;
+}
+
+/** Every song that sits on more than one release, with those releases. */
+function matchingSongs() {
+  const groups = new Map();
+  for (const release of state.releases) {
+    for (const track of release.tracks) {
+      const group = songGroupOf(release, track);
+      const entry = groups.get(group) || { group, title: track.title, artist: release.artist, releases: [] };
+      if (!entry.releases.some((row) => row.id === release.id)) entry.releases.push(release);
+      groups.set(group, entry);
+    }
+  }
+  return [...groups.values()]
+    .filter((entry) => entry.releases.length > 1)
+    .sort((a, b) => a.title.localeCompare(b.title));
+}
+
 function totalPlays(release) {
   return release.tracks.reduce((sum, track) => sum + playsFor(release.id, track.path), 0);
 }
 
-/** Site-wide total, counting a matched song once instead of per release. */
+/** Site-wide total, counting a matched song once unless that song is unsynced. */
 function libraryTotal() {
-  if (state.settings.combine_songs === false) {
-    return Object.values(state.streams).reduce((sum, value) => sum + value, 0);
-  }
   const seen = new Set();
   let total = 0;
   for (const release of state.releases) {
     for (const track of release.tracks) {
-      const group = `${slugify(release.artist)}::${songKey(track.title)}`;
-      if (seen.has(group)) continue;
-      seen.add(group);
+      const group = songGroupOf(release, track);
+      if (songSynced(group)) {
+        if (seen.has(group)) continue;
+        seen.add(group);
+      }
       total += playsFor(release.id, track.path);
     }
   }
@@ -1573,21 +1596,26 @@ async function openArtistImagePicker() {
 /* ------------------------------------------------------------------ */
 
 function bindStreams() {
-  $("#combine-songs")?.addEventListener("change", async (event) => {
-    const input = event.currentTarget;
-    const enabled = input.checked;
-    input.disabled = true;
-    try {
-      await db.saveSetting("library", { combine_songs: enabled });
-      state.settings = { ...state.settings, combine_songs: enabled };
-      renderPanel();
-      toast(enabled ? "Streams now combine matching songs" : "Each release keeps its own stream count", "ok");
-    } catch (error) {
-      input.checked = !enabled;
-      input.disabled = false;
-      toast(error.message, "error");
-    }
-  });
+  $$("[data-song-sync]").forEach((input) =>
+    input.addEventListener("change", async () => {
+      const group = input.dataset.songSync;
+      const enabled = input.checked;
+      input.disabled = true;
+      const map = { ...state.settings.song_sync };
+      if (enabled) delete map[group];
+      else map[group] = false;
+      try {
+        await db.saveSetting("library", { song_sync: map });
+        state.settings = { song_sync: map };
+        renderPanel();
+        toast(enabled ? "This song's plays are shared" : "Each release keeps its own count", "ok");
+      } catch (error) {
+        input.checked = !enabled;
+        input.disabled = false;
+        toast(error.message, "error");
+      }
+    }),
+  );
 
   $("#refresh-streams")?.addEventListener("click", async (event) => {
     const button = event.currentTarget;
@@ -1625,6 +1653,28 @@ function bindStreams() {
   });
 }
 
+function matchingSongsMarkup() {
+  const songs = matchingSongs();
+  if (!songs.length) {
+    return `<div class="notice-inline"><strong>No matching songs yet</strong>A song needs to appear on more than one release before it can share its plays.</div>`;
+  }
+  return `
+    <div class="song-sync">
+      ${songs.map((song) => `
+        <div class="song-sync__row">
+          <div class="song-sync__text">
+            <strong>${esc(song.title)}</strong>
+            <span>${esc(song.artist)} · ${song.releases.map((release) => esc(release.title)).join(" · ")}</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" data-song-sync="${esc(song.group)}" ${songSynced(song.group) ? "checked" : ""} />
+            <span class="switch__track" aria-hidden="true"></span>
+            <span class="switch__text">Share plays</span>
+          </label>
+        </div>`).join("")}
+    </div>`;
+}
+
 function streamsMarkup() {
   const total = libraryTotal();
   const trackCount = state.releases.reduce((sum, release) => sum + release.tracks.length, 0);
@@ -1642,14 +1692,11 @@ function streamsMarkup() {
     <section class="setting-card">
       <div class="setting-card__text">
         <strong>Stream sync</strong>
-        <p>When a song comes out as a single and also sits on an album or EP, its plays are combined and the same number shows on both. Matching is automatic, by song title and artist. Turn it off to keep each release's counts separate.</p>
+        <p>When a song comes out as a single and also sits on an album or EP, its plays are combined and the same number shows on both. Matching is automatic, by song title and artist. Each matching song has its own switch below, so one song can share its plays while another keeps each release separate.</p>
       </div>
-      <label class="switch">
-        <input type="checkbox" id="combine-songs" ${state.settings.combine_songs !== false ? "checked" : ""} />
-        <span class="switch__track" aria-hidden="true"></span>
-        <span class="switch__text">Combine matching songs</span>
-      </label>
     </section>
+
+    ${matchingSongsMarkup()}
 
     <div class="stat-grid">
       <div class="stat"><span>Global streams</span><strong>${fmtFull(total)}</strong></div>

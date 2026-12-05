@@ -62,7 +62,7 @@ grant select on public.site_settings to anon, authenticated;
 grant insert, update, delete on public.site_settings to authenticated;
 
 insert into public.site_settings (key, value)
-values ('library', '{"combine_songs": true}'::jsonb)
+values ('library', '{"song_sync": {}}'::jsonb)
 on conflict (key) do nothing;
 
 -- 2. Releases ------------------------------------------------------

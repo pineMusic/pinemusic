@@ -85,8 +85,10 @@ function preferCanonical(candidate, current) {
   return a <= b;
 }
 
+/** One switch per song: a group mapped to false keeps its releases separate. */
 function normalizeSettings(rows) {
-  return { combine_songs: rows?.library?.combine_songs !== false };
+  const map = rows?.library?.song_sync;
+  return { song_sync: map && typeof map === "object" ? { ...map } : {} };
 }
 
 const DEMO_SETTINGS_KEY = "pinemusic.settings";
@@ -98,7 +100,7 @@ export const store = {
   genres: [],
   streams: {},
   weekStreams: {},
-  settings: { combine_songs: true },
+  settings: { song_sync: {} },
   songGroups: new Map(),
   songMembers: new Map(),
   songTotals: new Map(),
@@ -127,7 +129,7 @@ export const store = {
       this.streams = loadDemoStreams();
       this.weekStreams = {};
       const demo = safeStorage(localStorage, DEMO_SETTINGS_KEY, null);
-      this.settings = { combine_songs: demo?.combine_songs !== false };
+      this.settings = normalizeSettings({ library: demo });
       this.indexSongs();
       this.loaded = true;
       this.emit();
@@ -167,7 +169,7 @@ export const store = {
       this.genres = [];
       this.streams = {};
       this.weekStreams = {};
-      this.settings = { combine_songs: true };
+      this.settings = { song_sync: {} };
     }
 
     this.indexSongs();
@@ -176,9 +178,9 @@ export const store = {
     return this;
   },
 
-  /** True when matching songs share their stream counts. */
-  get combineSongs() {
-    return this.settings.combine_songs !== false;
+  /** False only when this song was switched off in the master panel. */
+  songSynced(group) {
+    return this.settings?.song_sync?.[group] !== false;
   },
 
   /**
@@ -222,18 +224,19 @@ export const store = {
     this.songTotals.set(group, members.reduce((sum, member) => sum + (this.streams[member] || 0), 0));
   },
 
-  /** Turn matching-song stream sync on or off everywhere. */
-  async setCombineSongs(value) {
-    const enabled = Boolean(value);
+  /** Share (or stop sharing) one song's plays across every release that has it. */
+  async setSongSync(group, value) {
+    const map = { ...this.settings.song_sync };
+    if (value) delete map[group];
+    else map[group] = false;
     if (this.demo) {
-      saveStorage(localStorage, DEMO_SETTINGS_KEY, { ...this.settings, combine_songs: enabled });
+      saveStorage(localStorage, DEMO_SETTINGS_KEY, { ...this.settings, song_sync: map });
     } else {
-      await db.saveSetting("library", { combine_songs: enabled });
+      await db.saveSetting("library", { song_sync: map });
     }
-    this.settings = { ...this.settings, combine_songs: enabled };
-    this.indexSongs();
+    this.settings = { ...this.settings, song_sync: map };
     this.emit();
-    return enabled;
+    return Boolean(value);
   },
 
   release(id) {
@@ -247,10 +250,8 @@ export const store = {
 
   streamsFor(releaseId, trackPath) {
     const key = streamKey(releaseId, trackPath);
-    if (this.combineSongs) {
-      const group = this.songGroups.get(key);
-      if (group && this.songTotals.has(group)) return this.songTotals.get(group);
-    }
+    const group = this.songGroups.get(key);
+    if (group && this.songSynced(group) && this.songTotals.has(group)) return this.songTotals.get(group);
     return this.streams[key] || 0;
   },
 
@@ -258,8 +259,8 @@ export const store = {
     const seen = new Set();
     let total = 0;
     for (const track of release.tracks) {
-      if (this.combineSongs) {
-        const group = songGroup(release, track);
+      const group = songGroup(release, track);
+      if (this.songSynced(group)) {
         if (seen.has(group)) continue;
         seen.add(group);
       }
@@ -269,14 +270,15 @@ export const store = {
   },
 
   totalAll() {
-    if (!this.combineSongs) return this.releases.reduce((sum, release) => sum + this.totalFor(release), 0);
     const seen = new Set();
     let total = 0;
     for (const release of this.releases) {
       for (const track of release.tracks) {
         const group = songGroup(release, track);
-        if (seen.has(group)) continue;
-        seen.add(group);
+        if (this.songSynced(group)) {
+          if (seen.has(group)) continue;
+          seen.add(group);
+        }
         total += this.streamsFor(release.id, track.path);
       }
     }
@@ -285,11 +287,9 @@ export const store = {
 
   weekFor(releaseId, trackPath) {
     const key = streamKey(releaseId, trackPath);
-    if (this.combineSongs) {
-      const group = this.songGroups.get(key);
-      const merged = group ? this.songWeeks.get(group) : null;
-      if (merged) return merged;
-    }
+    const group = this.songGroups.get(key);
+    const merged = group && this.songSynced(group) ? this.songWeeks.get(group) : null;
+    if (merged) return merged;
     return this.weekStreams[key] || null;
   },
 
@@ -297,8 +297,8 @@ export const store = {
     const seen = new Set();
     let total = 0;
     for (const track of release.tracks) {
-      if (this.combineSongs) {
-        const group = songGroup(release, track);
+      const group = songGroup(release, track);
+      if (this.songSynced(group)) {
         if (seen.has(group)) continue;
         seen.add(group);
       }
@@ -396,14 +396,15 @@ export const store = {
   },
 
   totalForArtist(artist) {
-    if (!this.combineSongs) return artist.releases.reduce((sum, release) => sum + this.totalFor(release), 0);
     const seen = new Set();
     let total = 0;
     for (const release of artist.releases) {
       for (const track of release.tracks) {
         const group = songGroup(release, track);
-        if (seen.has(group)) continue;
-        seen.add(group);
+        if (this.songSynced(group)) {
+          if (seen.has(group)) continue;
+          seen.add(group);
+        }
         total += this.streamsFor(release.id, track.path);
       }
     }
@@ -415,8 +416,8 @@ export const store = {
     const seen = new Set();
     for (const release of this.releases) {
       release.tracks.forEach((track, index) => {
-        if (this.combineSongs) {
-          const group = songGroup(release, track);
+        const group = songGroup(release, track);
+        if (this.songSynced(group)) {
           if (seen.has(group)) return;
           seen.add(group);
         }
@@ -447,16 +448,16 @@ export const store = {
           weekly: weekPlays > 0,
           metric: weekPlays > 0 ? weekPlays : total,
         };
-        if (!this.combineSongs) {
+        const group = songGroup(release, track);
+        if (!this.songSynced(group)) {
           rows.push(row);
           return;
         }
-        const group = songGroup(release, track);
         const current = canonical.get(group);
         if (!current || preferCanonical(release, current.release)) canonical.set(group, row);
       });
     }
-    if (this.combineSongs) rows.push(...canonical.values());
+    rows.push(...canonical.values());
     return rows.sort((a, b) => b.metric - a.metric || b.total - a.total).slice(0, limit);
   },
 

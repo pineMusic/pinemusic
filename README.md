@@ -194,7 +194,7 @@ Because the buckets start on the day the table is created, numbers only begin co
 
 A song that comes out as a single and also sits on an album or EP counts as **one song**. Matching is automatic — same artist plus the same normalised title — so guest credits, remaster tags and punctuation are ignored ("Song (feat. X)" matches "Song"; "Song (Live)" stays separate). The single, the album track and the artist **Popular** tab all show the combined total, and the song appears once in Popular, linked to the single.
 
-The **Streams** tab has a **Combine matching songs** switch. Turn it off to keep each release's plays separate. The choice is saved in Supabase (`site_settings`), so it applies to every visitor. Re-run `supabase/schema.sql` once after updating to create the table.
+The **Streams** tab lists every song that appears on more than one release, each with its own **Share plays** switch. Turning a song off keeps each release's plays separate for that song only; other songs keep sharing. The choices are saved in Supabase (`site_settings`), so they apply to every visitor. Re-run `supabase/schema.sql` once after updating to create the table.
 
 ### Setting or importing stream counts
 
