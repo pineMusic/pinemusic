@@ -13,7 +13,7 @@
       href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/app.css?v=20261206" />
+    <link rel="stylesheet" href="css/app.css?v=20261207" />
   </head>
   <body>
     <div class="shell">
@@ -49,7 +49,12 @@
           </a>
         </nav>
 
-        <div class="account-block" id="sidebar-account"></div>
+        <div class="account-block" id="sidebar-account">
+          <a class="account-signin" href="#/account">
+            <strong>Sign in</strong>
+            <span>Free account · build playlists</span>
+          </a>
+        </div>
       </aside>
 
       <div class="backdrop" id="backdrop"></div>
@@ -74,6 +79,7 @@
             <input id="search" type="search" placeholder="Search releases, tracks, artists" autocomplete="off" spellcheck="false" aria-label="Search" />
           </label>
           <div class="topbar__right">
+            <a class="account-pill" id="account-pill" href="#/account">Sign in</a>
             <span class="stream-pill" title="Global stream count">
               <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2 6.6 9.2h2.6L5 15.1h4.4L6.6 21h4.2v1.6h2.4V21h4.2l-2.8-5.9H19L14.8 9.2h2.6L12 2Z" /></svg>
               <span id="global-plays-top">0</span>
@@ -149,6 +155,6 @@
     </footer>
 
     <audio id="audio" preload="metadata"></audio>
-    <script type="module" src="js/app.js?v=20261206"></script>
+    <script type="module" src="js/app.js?v=20261207"></script>
   </body>
 </html>

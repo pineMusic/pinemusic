@@ -2668,3 +2668,26 @@ body.has-rail .now-rail {
 .picker-modal__new .btn {
   white-space: nowrap;
 }
+
+/* Account control in the topbar */
+.account-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: color 0.16s, border-color 0.16s;
+}
+.account-pill:hover {
+  color: var(--text);
+  border-color: rgba(201, 242, 107, 0.45);
+}
+.account-pill.is-in {
+  color: var(--accent);
+  border-color: rgba(201, 242, 107, 0.35);
+}

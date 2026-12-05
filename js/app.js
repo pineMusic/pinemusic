@@ -818,6 +818,13 @@ function closePlaylistPicker() {
 }
 
 function syncAccount() {
+  const pill = $("#account-pill");
+  if (pill) {
+    pill.textContent = account.signedIn ? account.email.split("@")[0] || "Account" : "Sign in";
+    pill.classList.toggle("is-in", account.signedIn);
+    pill.title = account.signedIn ? account.email : "Sign in or create a free account";
+  }
+
   const node = refs.sidebarAccount;
   if (!node) return;
 
