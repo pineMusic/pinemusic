@@ -2691,3 +2691,55 @@ body.has-rail .now-rail {
   color: var(--accent);
   border-color: rgba(201, 242, 107, 0.35);
 }
+
+/* Always-visible play control on track rows */
+.track__play {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--muted);
+  transition: color 0.16s, border-color 0.16s, background 0.16s;
+}
+
+.track__play .icon-play,
+.track__play .icon-pause {
+  display: grid;
+  place-items: center;
+}
+
+.track__play svg {
+  width: 10px;
+  height: 10px;
+}
+
+.track__play .icon-play svg {
+  margin-left: 1px;
+}
+
+.track__play .icon-pause {
+  display: none;
+}
+
+.track.is-playing .track__play {
+  color: var(--accent);
+  border-color: rgba(201, 242, 107, 0.5);
+  background: rgba(201, 242, 107, 0.12);
+}
+
+.track.is-playing .track__play .icon-play {
+  display: none;
+}
+
+.track.is-playing .track__play .icon-pause {
+  display: grid;
+}
+
+.track:hover .track__play {
+  color: var(--text);
+  border-color: var(--line-strong);
+  background: rgba(255, 255, 255, 0.09);
+}

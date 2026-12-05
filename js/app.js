@@ -173,16 +173,17 @@ function rowCardMarkup(release) {
     </article>`;
 }
 
+function playControl() {
+  return `<span class="track__play" aria-hidden="true"><span class="icon-play">${icons.play}</span><span class="icon-pause">${icons.pause}</span></span>`;
+}
+
 function trackMarkup(release, track, index) {
   const plays = store.streamsFor(release.id, track.path);
   return `
     <div class="track" role="button" tabindex="0"
          data-play-release="${esc(release.id)}" data-track-index="${index}" data-track-key="${esc(track.path)}"
          aria-label="Play ${esc(track.title)}">
-      <span class="track__index">
-        <span class="track__num">${index + 1}</span>
-        <span class="track__icon">${icons.play}</span>
-      </span>
+      <span class="track__index">${playControl()}</span>
       <span class="track__title">${esc(track.title)}${track.genres.length
         ? `<span class="track__genres">${track.genres.map((id) => esc(store.genreName(id))).join(" · ")}</span>`
         : ""}</span>
@@ -714,7 +715,7 @@ function renderPlaylist(id) {
         ${tracks.length
           ? tracks.map((track, index) => `
             <div class="track" role="button" tabindex="0" data-play-playlist-track="${esc(id)}" data-track-index="${index}" aria-label="Play ${esc(track.title)}">
-              <span class="track__index"><span class="track__num">${index + 1}</span><span class="track__icon">${icons.play}</span></span>
+              <span class="track__index">${playControl()}</span>
               <span class="track__title">${esc(track.title)}<span class="track__inline-plays">${esc(track.artist)}</span></span>
               <span class="track__plays"></span>
               <span class="track__time">
