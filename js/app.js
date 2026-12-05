@@ -37,13 +37,12 @@ const refs = {
   now: {
     title: $("#now-title"),
     meta: $("#now-meta"),
-    plays: $("#now-plays"),
     media: $("#now-media"),
     artistLink: $("#now-artist-link"),
     artistName: $("#now-artist-name"),
     artistArt: $("#now-artist-art"),
     artistMonogram: $("#now-artist-monogram"),
-    stat: $("#now-rail-stat"),
+    week: $("#now-rail-week"),
   },
   player: {
     title: $("#player-title"),
@@ -198,7 +197,7 @@ function cardMarkup(release) {
       </div>
       <div class="card__body">
         <a class="card__title" href="#/release/${encodeURIComponent(release.id)}">${esc(release.title)}</a>
-        <p class="card__meta">${typeLabel(release.type)}${yearOf(release) ? ` · ${yearOf(release)}` : ""} · ${fmtCount(store.totalFor(release))} plays</p>
+        <p class="card__meta">${typeLabel(release.type)}${yearOf(release) ? ` · ${yearOf(release)}` : ""} · ${fmtCount(store.totalFor(release))} streams</p>
       </div>
     </article>`;
 }
@@ -402,7 +401,7 @@ function renderRelease(id) {
 
       <div class="tracklist">
         <div class="tracklist__head">
-          <span>#</span><span>Title</span><span class="ta-r">Plays</span><span class="ta-r">Time</span>
+          <span>#</span><span>Title</span><span class="ta-r">Streams</span><span class="ta-r">Time</span>
         </div>
         ${release.tracks.length
           ? release.tracks.map((track, index) => trackMarkup(release, track, index)).join("")
@@ -493,7 +492,7 @@ function renderArtist(slug) {
               <span>${releases.length} ${releases.length === 1 ? "release" : "releases"}</span>
               <span>${totalTracks} ${totalTracks === 1 ? "track" : "tracks"}</span>
               <span>${fmtFull(totalPlays)} streams</span>
-              <span>${fmtFull(weeklyStreams)} weekly listeners</span>
+              <span>${fmtFull(weeklyStreams)} weekly streams</span>
             </p>
             ${artist.bio ? `<p class="release__desc">${esc(artist.bio)}</p>` : ""}
             ${artist.verified
@@ -515,7 +514,7 @@ function renderArtist(slug) {
         <div class="section__head"><h2>Popular</h2><span class="section__meta">Rolling 7 days, then all-time</span></div>
         ${popularRows.length
           ? `<div class="tracklist tracklist--top">${popularRows.map(artistPopularRow).join("")}</div>`
-          : `<p class="empty-inline">No plays yet. Tracks are ranked as people listen.</p>`}
+          : `<p class="empty-inline">No streams yet. Tracks are ranked as people listen.</p>`}
       </section>
 
       <section class="section">
@@ -802,7 +801,7 @@ function playlistMarkup(playlist) {
       </header>
 
       <div class="tracklist">
-        <div class="tracklist__head"><span>#</span><span>Title</span><span class="ta-r">Plays</span><span class="ta-r">Time</span></div>
+        <div class="tracklist__head"><span>#</span><span>Title</span><span class="ta-r">Streams</span><span class="ta-r">Time</span></div>
         ${tracks.length
           ? tracks.map((track, index) => `
             <div class="track" role="button" tabindex="0" data-play-playlist-track="${esc(id)}" data-track-index="${index}" aria-label="Play ${esc(track.title)}">
@@ -856,7 +855,7 @@ function publicPlaylistMarkup(id) {
         </div>
       </header>
       <div class="tracklist">
-        <div class="tracklist__head"><span>#</span><span>Title</span><span class="ta-r">Plays</span><span class="ta-r">Time</span></div>
+        <div class="tracklist__head"><span>#</span><span>Title</span><span class="ta-r">Streams</span><span class="ta-r">Time</span></div>
         ${tracks.length
           ? tracks.map((track, index) => `
             <div class="track" role="button" tabindex="0" data-play-playlist-track="${esc(playlist.id)}" data-track-index="${index}" aria-label="Play ${esc(track.title)}">
@@ -1414,7 +1413,7 @@ function syncPlayer() {
   r.mute.innerHTML = player.audio.muted || player.audio.volume === 0 ? icons.mute : icons.volume;
   r.mute.setAttribute("aria-label", player.audio.muted ? "Unmute" : "Mute");
 
-  r.count.textContent = item ? `${fmtCount(store.streamsFor(item.releaseId, item.path))} plays` : "";
+  r.count.textContent = item ? `${fmtCount(store.streamsFor(item.releaseId, item.path))} streams` : "";
   const liked = Boolean(item?.releaseId && account.isLiked(item.releaseId, item.path));
   $$("[data-like-current]").forEach((button) => {
     button.innerHTML = heartIcon(liked);
@@ -1446,7 +1445,7 @@ function syncRail(item) {
     railKey = "";
     refs.now.media.innerHTML = `<span class="now-rail__fallback">${icons.tree}</span>`;
     if (refs.now.artistLink) refs.now.artistLink.hidden = true;
-    if (refs.now.stat) refs.now.stat.hidden = true;
+    if (refs.now.week) refs.now.week.hidden = true;
     applyTint("");
     return;
   }
@@ -1481,10 +1480,12 @@ function syncRail(item) {
       refs.now.artistMonogram.hidden = Boolean(src);
       refs.now.artistMonogram.textContent = artistName.slice(0, 1).toUpperCase();
       const week = artist ? store.weeklyStreamsForArtist(artist) : null;
-      refs.now.plays.textContent = week === null ? "—" : fmtFull(week);
+      if (refs.now.week) {
+        refs.now.week.hidden = week === null;
+        refs.now.week.textContent = week === null ? "" : `${fmtFull(week)} weekly streams`;
+      }
     }
   }
-  if (refs.now.stat) refs.now.stat.hidden = !artistName;
 }
 
 /* ------------------------------------------------------------------ */

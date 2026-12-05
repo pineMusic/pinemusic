@@ -13,7 +13,7 @@
       href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/app.css?v=20261223" />
+    <link rel="stylesheet" href="css/app.css?v=20261224" />
   </head>
   <body>
     <div class="shell">
@@ -106,12 +106,9 @@
           <a class="now-rail__artist" id="now-artist-link" hidden>
             <img id="now-artist-art" alt="" hidden />
             <span class="now-rail__monogram" id="now-artist-monogram" hidden>P</span>
-            <span id="now-artist-name"></span>
+            <span class="now-rail__name" id="now-artist-name"></span>
+            <span class="now-rail__week" id="now-rail-week" hidden></span>
           </a>
-          <div class="now-rail__stat" id="now-rail-stat" hidden>
-            <span>Weekly listeners</span>
-            <strong id="now-plays">—</strong>
-          </div>
           <div class="now-rail__acts">
             <button class="icon-btn" type="button" data-like-current aria-label="Save to Liked Songs" title="Liked Songs"></button>
             <button class="icon-btn" type="button" data-add-current aria-label="Add to a playlist" title="Add to playlist">+</button>
@@ -170,6 +167,6 @@
     </footer>
 
     <audio id="audio" preload="metadata"></audio>
-    <script type="module" src="js/app.js?v=20261223"></script>
+    <script type="module" src="js/app.js?v=20261224"></script>
   </body>
 </html>

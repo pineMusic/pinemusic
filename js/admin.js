@@ -1771,7 +1771,7 @@ function bindStreams() {
       else map[group] = false;
       try {
         await saveLibrary({ song_sync: map });
-        toast(enabled ? "This song's plays are shared" : "Each release keeps its own count", "ok");
+        toast(enabled ? "This song's streams are shared" : "Each release keeps its own count", "ok");
       } catch (error) {
         input.checked = !enabled;
         input.disabled = false;
@@ -1860,7 +1860,7 @@ function bindStreams() {
 function matchingSongsMarkup() {
   const songs = matchingSongs();
   if (!songs.length) {
-    return `<div class="notice-inline"><strong>No matching songs yet</strong>A song needs to appear on more than one release before it can share its plays.</div>`;
+    return `<div class="notice-inline"><strong>No matching songs yet</strong>A song needs to appear on more than one release before it can share its streams.</div>`;
   }
   return `
     <div class="song-sync">
@@ -1873,7 +1873,7 @@ function matchingSongsMarkup() {
           <label class="switch">
             <input type="checkbox" data-song-sync="${esc(song.group)}" ${songSynced(song.group) ? "checked" : ""} />
             <span class="switch__track" aria-hidden="true"></span>
-            <span class="switch__text">Share plays</span>
+            <span class="switch__text">Share streams</span>
           </label>
         </div>`).join("")}
     </div>`;
@@ -1896,7 +1896,7 @@ function streamsMarkup() {
     <section class="setting-card">
       <div class="setting-card__text">
         <strong>Stream sync</strong>
-        <p>When a song comes out as a single and also sits on an album or EP, its plays are combined and the same number shows on both. Matching is automatic, by song title and artist. Each matching song has its own switch below, so one song can share its plays while another keeps each release separate.</p>
+        <p>When a song comes out as a single and also sits on an album or EP, its streams are combined and the same number shows on both. Matching is automatic, by song title and artist. Each matching song has its own switch below, so one song can share its streams while another keeps each release separate.</p>
       </div>
     </section>
 
@@ -1932,7 +1932,7 @@ function streamsMarkup() {
                 </li>`).join("")}
             </ul>
           </details>`).join("")}</div>`
-      : `<div class="empty-admin"><strong>No streams yet</strong>Publish a release and share the link — plays show up here.</div>`}`;
+      : `<div class="empty-admin"><strong>No streams yet</strong>Publish a release and share the link — streams show up here.</div>`}`;
 }
 
 /* ------------------------------------------------------------------ */

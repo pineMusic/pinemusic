@@ -432,12 +432,26 @@ body.has-rail .now-rail {
   color: var(--accent);
 }
 
-.now-rail__artist span:last-child {
+.now-rail__name {
+  min-width: 0;
   font-size: 12.5px;
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.now-rail__week {
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.now-rail__week::before {
+  content: "·";
+  margin-right: 5px;
+  color: var(--muted-2);
 }
 
 .now-rail__acts {
@@ -491,29 +505,6 @@ body.has-rail .now-rail {
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-
-.now-rail__stat {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted-2);
-}
-
-.now-rail__stat strong {
-  font-family: var(--display);
-  font-size: 24px;
-  font-weight: 400;
-  letter-spacing: 0;
-  color: var(--accent);
-  font-variant-numeric: tabular-nums;
 }
 
 .now-rail__hint {
