@@ -11,6 +11,12 @@ function anonKey() {
   return CONFIG.supabaseAnonKey || "";
 }
 
+function sessionExpiry(session) {
+  if (session?.expires_at) return Number(session.expires_at) || 0;
+  const exp = Number(decodeJwt(session?.access_token || "").exp);
+  return exp ? exp * 1000 : 0;
+}
+
 function readSession() {
   const session = safeStorage(localStorage, SESSION_KEY, null);
   if (!session?.access_token) return null;
@@ -135,8 +141,14 @@ export const db = {
   async ensureSession() {
     const session = readSession();
     if (!session) return null;
-    if (session.expires_at && session.expires_at - Date.now() > 60_000) return session;
-    if (!session.refresh_token) {
+    if (sessionExpiry(session) - Date.now() > 60_000) return session;
+    return this.refreshSession();
+  },
+
+  /** Exchange the refresh token for a new access token, even if the stored expiry still looks valid. */
+  async refreshSession() {
+    const session = readSession();
+    if (!session?.refresh_token) {
       writeSession(null);
       return null;
     }

@@ -74,6 +74,29 @@ async function enterAdmin() {
   try {
     await loadData();
     renderShell();
+    return;
+  } catch (error) {
+    // A stale access token can survive the expiry check above; renew once and retry.
+    if (!/jwt|expired|401/i.test(error.message || "")) {
+      renderLogin(`Could not load the catalogue: ${error.message}`);
+      return;
+    }
+  }
+
+  const session = await db.refreshSession().catch(() => null);
+  state.session = session;
+  if (!session) {
+    renderLogin("Your session expired. Sign in again to continue.");
+    return;
+  }
+  if (db.tokenLevel(session.access_token) !== "aal2") {
+    await gateSecondFactor();
+    return;
+  }
+
+  try {
+    await loadData();
+    renderShell();
   } catch (error) {
     renderLogin(`Could not load the catalogue: ${error.message}`);
   }
