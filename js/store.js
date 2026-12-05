@@ -446,17 +446,21 @@ export const store = {
 
   topTracks(limit = 5) {
     const rows = [];
-    const seen = new Set();
+    const canonical = new Map();
     for (const release of this.releases) {
       release.tracks.forEach((track, index) => {
+        const row = { release, track, index, plays: this.streamsFor(release.id, track.path) };
         const group = this.groupFor(release, track);
-        if (this.songSynced(group)) {
-          if (seen.has(group)) return;
-          seen.add(group);
+        if (!this.songSynced(group)) {
+          rows.push(row);
+          return;
         }
-        rows.push({ release, track, index, plays: this.streamsFor(release.id, track.path) });
+        // A song on both a single and an album shows the single's artwork.
+        const current = canonical.get(group);
+        if (!current || preferCanonical(release, current.release)) canonical.set(group, row);
       });
     }
+    rows.push(...canonical.values());
     return rows.sort((a, b) => b.plays - a.plays).slice(0, limit);
   },
 
