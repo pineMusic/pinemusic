@@ -9,8 +9,12 @@ export function normalizeRelease(row) {
   const tracks = rawTracks
     .map((track) =>
       typeof track === "string"
-        ? { path: track, title: trackTitleFromPath(track) }
-        : { path: track?.path || "", title: track?.title?.trim() || trackTitleFromPath(track?.path || "") },
+        ? { path: track, title: trackTitleFromPath(track), genres: [] }
+        : {
+            path: track?.path || "",
+            title: track?.title?.trim() || trackTitleFromPath(track?.path || ""),
+            genres: Array.isArray(track?.genres) ? track.genres.filter(Boolean).map(String) : [],
+          },
     )
     .filter((track) => track.path);
 
@@ -28,6 +32,7 @@ export function normalizeRelease(row) {
     visual: row.visual || "",
     description: row.description || "",
     tracks,
+    genres: Array.isArray(row.genres) ? row.genres.filter(Boolean).map(String) : [],
     created_at: row.created_at || null,
     updated_at: row.updated_at || null,
   };
@@ -47,6 +52,7 @@ export function normalizeArtist(row) {
     image: row.image || "",
     banner: row.banner || "",
     banner_color: row.banner_color || "",
+    verified: Boolean(row.verified),
     links,
     created_at: row.created_at || null,
   };
@@ -89,6 +95,7 @@ export const store = {
   demo: !db.configured,
   releases: [],
   artists: [],
+  genres: [],
   streams: {},
   weekStreams: {},
   settings: { combine_songs: true },
@@ -116,6 +123,7 @@ export const store = {
     if (this.demo) {
       this.releases = DEMO_RELEASES.map(normalizeRelease).sort(sortReleases);
       this.artists = DEMO_ARTISTS.map(normalizeArtist);
+      this.genres = [];
       this.streams = loadDemoStreams();
       this.weekStreams = {};
       const demo = safeStorage(localStorage, DEMO_SETTINGS_KEY, null);
@@ -127,16 +135,18 @@ export const store = {
     }
 
     try {
-      const [rows, streamRows, weekRows, artistRows, settingsRows] = await Promise.all([
+      const [rows, streamRows, weekRows, artistRows, settingsRows, genreRows] = await Promise.all([
         db.listReleases(),
         db.listStreams(),
         db.listWeekStreams().catch(() => []),
         db.listArtists().catch(() => []),
         db.getSettings().catch(() => ({})),
+        db.listGenres().catch(() => []),
       ]);
       this.settings = normalizeSettings(settingsRows);
       this.releases = rows.map(normalizeRelease).sort(sortReleases);
       this.artists = artistRows.map(normalizeArtist);
+      this.genres = Array.isArray(genreRows) ? genreRows : [];
       this.streams = {};
       for (const row of streamRows) {
         if (!row?.release_id || !row?.track_path) continue;
@@ -154,6 +164,7 @@ export const store = {
       this.error = error.message;
       this.releases = [];
       this.artists = [];
+      this.genres = [];
       this.streams = {};
       this.weekStreams = {};
       this.settings = { combine_songs: true };
@@ -227,6 +238,11 @@ export const store = {
 
   release(id) {
     return this.releases.find((release) => release.id === id) || null;
+  },
+
+  /** Genre display name for an id, falling back to the id itself. */
+  genreName(id) {
+    return this.genres.find((genre) => genre.id === id)?.name || String(id || "").replace(/-/g, " ");
   },
 
   streamsFor(releaseId, trackPath) {
@@ -338,6 +354,7 @@ export const store = {
         image: "",
         banner: "",
         banner_color: "",
+        verified: false,
         links: [],
         saved: false,
         releases: [],
@@ -353,6 +370,7 @@ export const store = {
         image: "",
         banner: "",
         banner_color: "",
+        verified: false,
         links: [],
         saved: false,
         releases: [],
@@ -362,6 +380,7 @@ export const store = {
       existing.image = artist.image;
       existing.banner = artist.banner;
       existing.banner_color = artist.banner_color;
+      existing.verified = artist.verified;
       existing.links = artist.links;
       existing.saved = true;
       entries.set(artist.id, existing);

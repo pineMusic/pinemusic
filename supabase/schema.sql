@@ -271,3 +271,83 @@ grant insert, update, delete on public.releases, public.artists, public.stream_c
 -- insert into public.admin_emails (email)
 -- values ('you@example.com')
 -- on conflict (email) do nothing;
+
+-- 7. Verified artists, genres, playlists ----------------------------
+-- Verified badge shown under an artist's name.
+alter table public.artists add column if not exists verified boolean not null default false;
+
+-- Genres (the master account adds these).
+create table if not exists public.genres (
+  id text primary key,
+  name text not null unique,
+  created_at timestamptz not null default now()
+);
+
+alter table public.genres enable row level security;
+
+drop policy if exists "Genres are public" on public.genres;
+create policy "Genres are public"
+  on public.genres for select
+  using (true);
+
+drop policy if exists "Admins manage genres" on public.genres;
+create policy "Admins manage genres"
+  on public.genres for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+grant select on public.genres to anon, authenticated;
+grant insert, update, delete on public.genres to authenticated;
+
+-- Album-level genre ids; per-track genres live in tracks jsonb.
+alter table public.releases add column if not exists genres jsonb not null default '[]'::jsonb;
+
+-- Listeners: accounts that only exist to build playlists. Every row is
+-- owned by one account and no other account can read or change it.
+create table if not exists public.playlists (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  title text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists playlists_user_idx on public.playlists (user_id);
+
+alter table public.playlists enable row level security;
+
+drop policy if exists "Owners manage their playlists" on public.playlists;
+create policy "Owners manage their playlists"
+  on public.playlists for all to authenticated
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
+
+grant select, insert, update, delete on public.playlists to authenticated;
+
+create table if not exists public.playlist_tracks (
+  id uuid primary key default gen_random_uuid(),
+  playlist_id uuid not null references public.playlists(id) on delete cascade,
+  position int not null default 0,
+  release_id text,
+  track_path text not null,
+  title text not null,
+  artist text not null default '',
+  cover text not null default '',
+  created_at timestamptz not null default now()
+);
+
+create index if not exists playlist_tracks_playlist_idx on public.playlist_tracks (playlist_id, position);
+
+alter table public.playlist_tracks enable row level security;
+
+drop policy if exists "Owners manage playlist tracks" on public.playlist_tracks;
+create policy "Owners manage playlist tracks"
+  on public.playlist_tracks for all to authenticated
+  using (exists (select 1 from public.playlists p where p.id = playlist_id and p.user_id = auth.uid()))
+  with check (exists (select 1 from public.playlists p where p.id = playlist_id and p.user_id = auth.uid()));
+
+grant select, insert, update, delete on public.playlist_tracks to authenticated;
+
+-- The site's own artist page belongs to the master login.
+insert into public.artists (id, name, verified)
+values ('pinemusic', 'pineMusic', true)
+on conflict (id) do update set verified = true;

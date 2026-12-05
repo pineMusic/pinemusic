@@ -210,6 +210,96 @@ export const db = {
     }
   },
 
+  /** Listener sign-up. Returns a session, or { needsConfirmation: true }. */
+  async signUp(email, password) {
+    if (!db.configured) throw new Error("Supabase is not configured yet.");
+    const response = await fetch(`${baseUrl()}/auth/v1/signup`, {
+      method: "POST",
+      headers: { apikey: anonKey(), "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+    if (!response.ok) throw new Error(await errorMessage(response));
+    const data = await response.json();
+    if (!data?.access_token) return { needsConfirmation: true, email };
+    const session = {
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
+      expires_at: Date.now() + (data.expires_in || 3600) * 1000,
+      email: data.user?.email || email,
+      user_id: data.user?.id,
+    };
+    writeSession(session);
+    return session;
+  },
+
+  async listPlaylists() {
+    const rows = await rest("playlists?select=id,title,created_at&order=created_at.asc");
+    return Array.isArray(rows) ? rows : [];
+  },
+
+  async createPlaylist(title) {
+    const rows = await rest("playlists?select=id,title,created_at", {
+      method: "POST",
+      body: [{ title }],
+      prefer: "return=representation",
+    });
+    return rows?.[0] || null;
+  },
+
+  async deletePlaylist(id) {
+    await rest(`playlists?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
+  },
+
+  async listPlaylistTracks(id) {
+    const rows = await rest(
+      `playlist_tracks?playlist_id=eq.${encodeURIComponent(id)}&select=*&order=position.asc,created_at.asc`,
+    );
+    return Array.isArray(rows) ? rows : [];
+  },
+
+  async addPlaylistTrack(playlistId, track) {
+    const existing = await this.listPlaylistTracks(playlistId).catch(() => []);
+    const position = existing.length ? Math.max(...existing.map((row) => Number(row.position) || 0)) + 1 : 1;
+    const rows = await rest("playlist_tracks?select=*", {
+      method: "POST",
+      body: [
+        {
+          playlist_id: playlistId,
+          position,
+          release_id: track.releaseId || null,
+          track_path: track.path,
+          title: track.title,
+          artist: track.artist || "",
+          cover: track.cover || "",
+        },
+      ],
+      prefer: "return=representation",
+    });
+    return rows?.[0] || null;
+  },
+
+  async removePlaylistTrack(id) {
+    await rest(`playlist_tracks?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
+  },
+
+  async listGenres() {
+    const rows = await rest("genres?select=id,name&order=name.asc");
+    return Array.isArray(rows) ? rows : [];
+  },
+
+  async saveGenre(id, name) {
+    const rows = await rest("genres?on_conflict=id&select=id,name", {
+      method: "POST",
+      body: [{ id, name }],
+      prefer: "resolution=merge-duplicates,return=representation",
+    });
+    return rows?.[0] || { id, name };
+  },
+
+  async deleteGenre(id) {
+    await rest(`genres?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
+  },
+
   async listReleases() {
     const rows = await rest("releases?select=*&order=created_at.desc");
     return Array.isArray(rows) ? rows : [];

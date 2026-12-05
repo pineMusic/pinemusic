@@ -3,6 +3,8 @@ import { MediaLibrary, isVideoPath } from "./media.js";
 import { Player } from "./player.js";
 import { store } from "./store.js";
 import { durationFor, onDuration, queueDuration } from "./durations.js";
+import { account } from "./account.js";
+import { averageColors } from "./colors.js";
 import { icons } from "./icons.js";
 import {
   $,
@@ -25,6 +27,7 @@ const refs = {
   view: $("#view"),
   search: $("#search"),
   sidebarRecent: $("#sidebar-recent"),
+  sidebarAccount: $("#sidebar-account"),
   globalPlays: $("#global-plays"),
   globalPlaysTop: $("#global-plays-top"),
   demoPill: $("#demo-pill"),
@@ -61,8 +64,9 @@ const FILTERS = [
   { id: "single", label: "Singles" },
 ];
 
-const state = { query: "", seeking: false };
+const state = { query: "", seeking: false, authMode: "signin" };
 let railKey = "";
+let tintUrl = "";
 
 /* ------------------------------------------------------------------ */
 /* helpers                                                             */
@@ -172,9 +176,15 @@ function trackMarkup(release, track, index) {
         <span class="track__num">${index + 1}</span>
         <span class="track__icon">${icons.play}</span>
       </span>
-      <span class="track__title">${esc(track.title)}</span>
+      <span class="track__title">${esc(track.title)}${track.genres.length
+        ? `<span class="track__genres">${track.genres.map((id) => esc(store.genreName(id))).join(" · ")}</span>`
+        : ""}</span>
       <span class="track__plays" data-plays-release="${esc(release.id)}" data-plays-track="${esc(track.path)}">${fmtFull(plays)}</span>
-      <span class="track__time" data-duration-for="${esc(track.path)}">—:—</span>
+      <span class="track__time">
+        <span data-duration-for="${esc(track.path)}">—:—</span>
+        <button class="track__add" type="button" data-add-track data-release="${esc(release.id)}" data-track-index="${index}"
+                aria-label="Add ${esc(track.title)} to a playlist" title="Add to playlist">+</button>
+      </span>
     </div>`;
 }
 
@@ -300,6 +310,11 @@ function renderRelease(id) {
               <span>${release.tracks.length} ${release.tracks.length === 1 ? "track" : "tracks"}</span>
               <span data-release-plays="${esc(release.id)}">${fmtFull(total)} streams</span>
             </p>
+            ${release.genres.length
+              ? `<div class="genre-tags">${release.genres
+                  .map((id) => `<a class="genre-tag" href="#/library?genre=${encodeURIComponent(id)}">${esc(store.genreName(id))}</a>`)
+                  .join("")}</div>`
+              : ""}
             ${release.description ? `<p class="release__desc">${esc(release.description)}</p>` : ""}
             <div class="release__actions">
               <button class="btn btn--lime" data-play-release="${esc(release.id)}">${icons.play}<span>Play</span></button>
@@ -382,6 +397,12 @@ function renderArtist(slug) {
           <div class="artist__info">
             <span class="eyebrow">Artist</span>
             <h1 class="artist__name">${esc(artist.name)}</h1>
+            ${artist.verified
+              ? `<span class="verified-badge">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.4 14.6 4l3.1-.2.9 3 2.5 1.9-1.2 2.9 1.2 2.9-2.5 1.9-.9 3-3.1-.2L12 21.6 9.4 20l-3.1.2-.9-3-2.5-1.9 1.2-2.9L2.9 8.7l2.5-1.9.9-3 3.1.2Z" fill="currentColor"/><path d="m8.2 12.1 2.6 2.6 5-5.2" fill="none" stroke="#0a100c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  Verified by pineMusic
+                </span>`
+              : ""}
             <p class="release__meta">
               <span>${releases.length} ${releases.length === 1 ? "release" : "releases"}</span>
               <span>${totalTracks} ${totalTracks === 1 ? "track" : "tracks"}</span>
@@ -443,13 +464,15 @@ function artistPopularRow(entry, rank) {
 function renderLibrary() {
   const route = getRoute();
   const requested = route.params.get("type") || "all";
+  const genre = route.params.get("genre") || "";
   const filter = FILTERS.some((item) => item.id === requested) ? requested : "all";
-  const releases = filter === "all" ? store.releases : store.releases.filter((release) => release.type === filter);
+  let releases = filter === "all" ? store.releases : store.releases.filter((release) => release.type === filter);
+  if (genre) releases = releases.filter((release) => release.genres.includes(genre));
 
   return `
     <header class="page-head">
-      <span class="eyebrow">Library</span>
-      <h1>Everything, in one place</h1>
+      <span class="eyebrow">${genre ? "Genre" : "Library"}</span>
+      <h1>${genre ? esc(store.genreName(genre)) : "Everything, in one place"}</h1>
       <p>Full releases, EPs and one-off singles — every stream counted the same way.</p>
     </header>
 
@@ -566,6 +589,257 @@ function errorState() {
 }
 
 /* ------------------------------------------------------------------ */
+/* account, playlists                                                 */
+/* ------------------------------------------------------------------ */
+
+function authMarkup() {
+  const signup = state.authMode === "signup";
+  return `
+    <header class="page-head">
+      <span class="eyebrow">Your account</span>
+      <h1>${signup ? "Create a free account" : "Sign in to pineMusic"}</h1>
+      <p>Listener accounts build playlists. Publishing music stays with the master login.</p>
+    </header>
+    <section class="auth-card">
+      <div class="pills">
+        <button class="pill ${signup ? "" : "is-active"}" type="button" data-auth-mode="signin">Sign in</button>
+        <button class="pill ${signup ? "is-active" : ""}" type="button" data-auth-mode="signup">Create account</button>
+      </div>
+      <form class="auth-form" id="auth-form">
+        <label>Email <input type="email" name="email" autocomplete="email" required /></label>
+        <label>Password <input type="password" name="password" minlength="6" autocomplete="${signup ? "new-password" : "current-password"}" required /></label>
+        <button class="btn btn--lime" type="submit">${signup ? "Create account" : "Sign in"}</button>
+        <p class="hint" id="auth-hint">${signup ? "At least 6 characters. Your playlists are private to your account." : ""}</p>
+      </form>
+    </section>`;
+}
+
+function playlistCard(playlist) {
+  const tracks = account.tracksFor(playlist.id);
+  const cover = tracks.find((track) => track.cover)?.cover || "";
+  return `
+    <article class="playlist-card">
+      <a class="playlist-card__art" href="#/playlist/${encodeURIComponent(playlist.id)}">
+        ${cover ? `<img src="${esc(media.urlFor(cover))}" alt="" loading="lazy">` : `<span>${icons.disc}</span>`}
+      </a>
+      <div class="playlist-card__body">
+        <a href="#/playlist/${encodeURIComponent(playlist.id)}"><strong>${esc(playlist.title)}</strong></a>
+        <span>${tracks.length} ${tracks.length === 1 ? "track" : "tracks"}</span>
+      </div>
+      <button class="icon-btn" type="button" data-delete-playlist="${esc(playlist.id)}" aria-label="Delete ${esc(playlist.title)}">${icons.close}</button>
+    </article>`;
+}
+
+function accountMarkup() {
+  return `
+    <header class="page-head">
+      <span class="eyebrow">Your account</span>
+      <h1>${esc(account.email)}</h1>
+      <p>Listener account · your playlists are private to you.</p>
+    </header>
+    <section class="section">
+      <div class="section__head"><h2>Your playlists</h2><button class="ghost-btn" type="button" data-sign-out>Sign out</button></div>
+      <form class="playlist-new" data-new-playlist>
+        <input name="title" placeholder="New playlist name" aria-label="New playlist name" maxlength="80" />
+        <button class="btn btn--lime" type="submit">${icons.plus} Create</button>
+      </form>
+      ${account.playlists.length
+        ? `<div class="playlist-grid">${account.playlists.map(playlistCard).join("")}</div>`
+        : `<p class="empty-inline">No playlists yet. Create one above, then use + on any track.</p>`}
+    </section>`;
+}
+
+function renderPlaylist(id) {
+  if (!account.signedIn) return authMarkup();
+  const playlist = account.playlist(id);
+  if (!playlist) {
+    return `
+      <div class="empty">
+        <div class="empty__art">${icons.disc}</div>
+        <h1>Playlist not found</h1>
+        <p>It may have been deleted, or it belongs to another account.</p>
+        <a class="btn btn--ghost" href="#/account">Back to your account</a>
+      </div>`;
+  }
+
+  const tracks = account.tracksFor(id);
+  return `
+    <article class="release playlist-page">
+      <header class="release__head">
+        <div class="release__grid">
+          <div class="release__art"><div class="cover cover--blank">${icons.disc}</div></div>
+          <div class="release__info">
+            <span class="eyebrow">Playlist</span>
+            <h1 class="release__title">${esc(playlist.title)}</h1>
+            <p class="release__meta">
+              <span>${tracks.length} ${tracks.length === 1 ? "track" : "tracks"}</span>
+              <span>Private to you</span>
+            </p>
+            <div class="release__actions">
+              ${tracks.length ? `<button class="btn btn--lime" data-play-playlist="${esc(id)}">${icons.play}<span>Play</span></button>` : ""}
+              <button class="btn btn--ghost" type="button" data-delete-playlist="${esc(id)}">Delete playlist</button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <div class="tracklist">
+        <div class="tracklist__head"><span>#</span><span>Title</span><span class="ta-r">Plays</span><span class="ta-r">Time</span></div>
+        ${tracks.length
+          ? tracks.map((track, index) => `
+            <div class="track" role="button" tabindex="0" data-play-playlist-track="${esc(id)}" data-track-index="${index}" aria-label="Play ${esc(track.title)}">
+              <span class="track__index"><span class="track__num">${index + 1}</span><span class="track__icon">${icons.play}</span></span>
+              <span class="track__title">${esc(track.title)}<span class="track__inline-plays">${esc(track.artist)}</span></span>
+              <span class="track__plays"></span>
+              <span class="track__time">
+                <span data-duration-for="${esc(track.track_path)}">—:—</span>
+                <button class="track__add track__add--remove" type="button" data-remove-playlist-track="${esc(track.id)}" data-playlist="${esc(id)}"
+                        aria-label="Remove ${esc(track.title)}" title="Remove from playlist">×</button>
+              </span>
+            </div>`).join("")
+          : `<p class="tracklist__empty">Nothing here yet. Use + on any track to add it.</p>`}
+      </div>
+    </article>`;
+}
+
+function playPlaylist(id, startIndex = 0) {
+  const playlist = account.playlist(id);
+  const tracks = account.tracksFor(id);
+  if (!playlist || !tracks.length) return;
+  const items = tracks.map((track) => ({
+    path: track.track_path,
+    title: track.title,
+    url: media.urlFor(track.track_path),
+    releaseId: track.release_id || "",
+    releaseTitle: playlist.title,
+    artist: track.artist,
+    cover: media.urlFor(track.cover),
+    visual: "",
+  }));
+  player.setQueue(items, startIndex);
+}
+
+function openPlaylistPicker(track) {
+  if (!account.signedIn) {
+    toast("Sign in to add tracks to a playlist.", "error");
+    location.hash = "#/account";
+    return;
+  }
+  closePlaylistPicker();
+
+  const overlay = document.createElement("div");
+  overlay.className = "picker-modal";
+  overlay.dataset.picker = "playlist";
+  overlay.innerHTML = `
+    <div class="picker-modal__panel" role="dialog" aria-modal="true" aria-label="Add to playlist">
+      <div class="picker-modal__head">
+        <strong>Add to playlist</strong>
+        <button class="icon-btn" type="button" data-close-picker aria-label="Close">${icons.close}</button>
+      </div>
+      <p class="picker-modal__track">${esc(track.title)} · ${esc(track.artist)}</p>
+      <div class="picker-modal__list">
+        ${account.playlists.length
+          ? account.playlists.map((playlist) => `
+              <button class="picker-modal__row" type="button" data-pick-playlist="${esc(playlist.id)}">
+                <span>${esc(playlist.title)}</span><em>${account.tracksFor(playlist.id).length} tracks</em>
+              </button>`).join("")
+          : `<p class="hint">No playlists yet — create one below.</p>`}
+      </div>
+      <form class="picker-modal__new" data-new-playlist-inline>
+        <input name="title" placeholder="New playlist name" aria-label="New playlist name" maxlength="80" />
+        <button class="btn btn--lime" type="submit">Create</button>
+      </form>
+    </div>`;
+  document.body.append(overlay);
+
+  overlay.addEventListener("click", async (event) => {
+    if (event.target === overlay || event.target.closest("[data-close-picker]")) {
+      closePlaylistPicker();
+      return;
+    }
+    const pick = event.target.closest("[data-pick-playlist]");
+    if (!pick) return;
+    const playlist = account.playlist(pick.dataset.pickPlaylist);
+    pick.disabled = true;
+    try {
+      await account.addTrack(pick.dataset.pickPlaylist, track);
+      toast(`Added to ${playlist?.title || "playlist"}`, "ok");
+      closePlaylistPicker();
+    } catch (error) {
+      pick.disabled = false;
+      toast(error.message, "error");
+    }
+  });
+
+  overlay.querySelector("[data-new-playlist-inline]")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const input = event.currentTarget.querySelector("input");
+    const title = input.value.trim();
+    if (!title) return;
+    try {
+      const playlist = await account.createPlaylist(title);
+      await account.addTrack(playlist.id, track);
+      toast(`Added to ${playlist.title}`, "ok");
+      closePlaylistPicker();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  });
+}
+
+function closePlaylistPicker() {
+  document.querySelector("[data-picker='playlist']")?.remove();
+}
+
+function syncAccount() {
+  const node = refs.sidebarAccount;
+  if (!node) return;
+
+  if (!account.signedIn) {
+    node.innerHTML = `
+      <a class="account-signin" href="#/account">
+        <strong>Sign in</strong>
+        <span>Free account · build playlists</span>
+      </a>`;
+    return;
+  }
+
+  node.innerHTML = `
+    <div class="account-head">
+      <strong>${esc(account.email)}</strong>
+      <button type="button" class="account-signout" data-sign-out>Sign out</button>
+    </div>
+    <div class="account-playlists">
+      ${account.playlists.map((playlist) => `<a href="#/playlist/${encodeURIComponent(playlist.id)}">${esc(playlist.title)}</a>`).join("") || `<span class="account-empty">No playlists yet</span>`}
+    </div>
+    <a class="account-new" href="#/account">+ New playlist</a>`;
+}
+
+async function applyTint(url) {
+  const root = document.documentElement;
+  if (!url) {
+    tintUrl = "";
+    root.style.removeProperty("--tint-glow");
+    root.style.removeProperty("--tint-base");
+    root.style.removeProperty("--tint-deep");
+    return;
+  }
+  if (url === tintUrl) return;
+  tintUrl = url;
+  const colors = await averageColors(url);
+  if (url !== tintUrl) return;
+  if (!colors) {
+    root.style.removeProperty("--tint-glow");
+    root.style.removeProperty("--tint-base");
+    root.style.removeProperty("--tint-deep");
+    return;
+  }
+  root.style.setProperty("--tint-glow", colors.glow);
+  root.style.setProperty("--tint-base", colors.base);
+  root.style.setProperty("--tint-deep", colors.deep);
+}
+
+/* ------------------------------------------------------------------ */
 /* routing                                                            */
 /* ------------------------------------------------------------------ */
 
@@ -597,6 +871,8 @@ function render() {
   else if (head === "artists") html = renderArtists();
   else if (head === "library") html = renderLibrary();
   else if (head === "search") html = renderSearch();
+  else if (head === "account") html = account.signedIn ? accountMarkup() : authMarkup();
+  else if (head === "playlist") html = renderPlaylist(param);
   else html = missingState();
 
   refs.view.innerHTML = html;
@@ -622,6 +898,12 @@ function documentTitle(route) {
   if (head === "artists") return `Artists · ${CONFIG.siteName}`;
   if (head === "library") return `Library · ${CONFIG.siteName}`;
   if (head === "search") return `Search · ${CONFIG.siteName}`;
+  if (head === "account") return `Your account · ${CONFIG.siteName}`;
+  if (head === "playlist") {
+    const playlist = account.playlist(param);
+    if (playlist) return `${playlist.title} · ${CONFIG.siteName}`;
+    return `Playlist · ${CONFIG.siteName}`;
+  }
   return `${CONFIG.siteName} — music from the pines`;
 }
 
@@ -647,6 +929,8 @@ function syncChrome(route) {
           </span>
         </a>`).join("")
     : `<p class="shelf-empty">Nothing added yet.</p>`;
+
+  syncAccount();
 
   refs.demoPill.hidden = !store.demo;
   const dismissDemo = sessionStorage.getItem("pinemusic.demo.dismissed") === "1";
@@ -720,6 +1004,7 @@ function shuffleRelease(releaseId) {
 }
 
 async function handleCount(item) {
+  if (!item.releaseId) return;
   try {
     await store.countStream(item.releaseId, item.path);
   } catch {
@@ -783,6 +1068,7 @@ function syncRail(item) {
   if (!item) {
     railKey = "";
     refs.now.media.innerHTML = `<span class="now-rail__fallback">${icons.tree}</span>`;
+    applyTint("");
     return;
   }
 
@@ -797,6 +1083,7 @@ function syncRail(item) {
     } else {
       refs.now.media.innerHTML = `<img src="${esc(visual)}" alt="${esc(item.releaseTitle)} visual" />`;
     }
+    applyTint(visual);
   }
 
   refs.now.title.textContent = item.title;
@@ -814,6 +1101,59 @@ function bindEvents() {
   refs.view.addEventListener("click", (event) => {
     if (event.target.closest("[data-retry]")) {
       store.load().then(render);
+      return;
+    }
+    const addTrack = event.target.closest("[data-add-track]");
+    if (addTrack) {
+      const release = store.release(addTrack.dataset.release);
+      const track = release?.tracks[Number(addTrack.dataset.trackIndex || 0)];
+      if (release && track) {
+        openPlaylistPicker({
+          path: track.path,
+          title: track.title,
+          artist: release.artist,
+          releaseId: release.id,
+          cover: store.demo ? "" : coverUrl(release),
+        });
+      }
+      return;
+    }
+    const pickPlaylist = event.target.closest("[data-play-playlist]");
+    if (pickPlaylist) {
+      playPlaylist(pickPlaylist.dataset.playPlaylist);
+      return;
+    }
+    const pickPlaylistTrack = event.target.closest("[data-play-playlist-track]");
+    if (pickPlaylistTrack) {
+      playPlaylist(pickPlaylistTrack.dataset.playPlaylistTrack, Number(pickPlaylistTrack.dataset.trackIndex || 0));
+      return;
+    }
+    const removeTrack = event.target.closest("[data-remove-playlist-track]");
+    if (removeTrack) {
+      event.stopPropagation();
+      account
+        .removeTrack(removeTrack.dataset.removePlaylistTrack, removeTrack.dataset.playlist)
+        .then(() => render())
+        .catch((error) => toast(error.message, "error"));
+      return;
+    }
+    const deletePlaylist = event.target.closest("[data-delete-playlist]");
+    if (deletePlaylist) {
+      if (!confirm("Delete this playlist? The music stays in the catalogue.")) return;
+      account
+        .deletePlaylist(deletePlaylist.dataset.deletePlaylist)
+        .then(() => {
+          toast("Playlist deleted", "ok");
+          if (getRoute().segments[0] === "playlist") location.hash = "#/account";
+          else render();
+        })
+        .catch((error) => toast(error.message, "error"));
+      return;
+    }
+    const authMode = event.target.closest("[data-auth-mode]");
+    if (authMode) {
+      state.authMode = authMode.dataset.authMode;
+      render();
       return;
     }
     const play = event.target.closest("[data-play-release]");
@@ -927,9 +1267,76 @@ function bindEvents() {
     });
   });
 
+  refs.view.addEventListener("submit", async (event) => {
+    const form = event.target;
+
+    if (form.id === "auth-form") {
+      event.preventDefault();
+      const data = new FormData(form);
+      const email = String(data.get("email") || "").trim();
+      const password = String(data.get("password") || "");
+      const hint = $("#auth-hint");
+      const button = form.querySelector("button[type='submit']");
+      if (hint) hint.textContent = "";
+      if (button) button.disabled = true;
+      try {
+        if (state.authMode === "signup") {
+          const result = await account.signUp(email, password);
+          if (result?.needsConfirmation) {
+            if (hint) hint.textContent = "Check your email to confirm the account, then sign in.";
+            if (button) button.disabled = false;
+            return;
+          }
+          toast("Account created", "ok");
+        } else {
+          await account.signIn(email, password);
+          toast("Signed in", "ok");
+        }
+        state.authMode = "signin";
+        render();
+      } catch (error) {
+        if (hint) hint.textContent = error.message;
+        if (button) button.disabled = false;
+      }
+      return;
+    }
+
+    if (form.matches("[data-new-playlist]")) {
+      event.preventDefault();
+      const input = form.querySelector("input");
+      const title = input.value.trim();
+      if (!title) return;
+      try {
+        await account.createPlaylist(title);
+        render();
+        toast("Playlist created", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+  });
+
+  document.addEventListener("click", async (event) => {
+    if (!event.target.closest("[data-sign-out]")) return;
+    await account.signOut();
+    syncAccount();
+    render();
+    toast("Signed out", "ok");
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closePlaylistPicker();
+  });
+
   store.subscribe(() => {
     syncStreams();
     syncPlayer();
+  });
+
+  account.subscribe(() => {
+    syncAccount();
+    const head = getRoute().segments[0] || "";
+    if (head === "account" || head === "playlist") render();
   });
 
   player.subscribe(syncPlayer);
@@ -940,10 +1347,11 @@ function bindEvents() {
 /* ------------------------------------------------------------------ */
 
 async function boot() {
-  await Promise.allSettled([media.ensure(), store.load()]);
+  await Promise.allSettled([media.ensure(), store.load(), account.init()]);
   if (media.configured && !media.branch) media.branch = "main";
   bindEvents();
   render();
+  syncAccount();
   syncDemoBannerCopy();
 }
 

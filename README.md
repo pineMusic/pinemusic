@@ -159,6 +159,14 @@ Artist pages also show **weekly streams** once the artist has seven days of stre
 
 The page is matched to releases by the artist's **name**, so keep the spelling identical to the name in each release. Renaming the profile updates the match; deleting a profile only removes the customisation, never the releases or counters.
 
+### Verified artists
+
+Every artist profile has a **Verified by pineMusic** checkbox in the master login. When on, a check badge with that wording appears under the artist's name on their page. The `pineMusic` artist profile itself belongs to the master account and is verified by default.
+
+### Genres
+
+The **Genres** tab in the master login is where genres are created and deleted. Genres are then assigned in the release editor: **Album genres** apply to the release as a whole, and each track has its own genre chips under its title. Album genres show as tags on the release page (they link to a filtered library view) and track genres show under each track name.
+
 ### Publishing a release
 
 Sign in at the master login, then **New release**:
@@ -192,6 +200,14 @@ The **Streams** tab has a **Combine matching songs** switch. Turn it off to keep
 Open the **Streams** tab, type a number next to any track and press **Set**. That writes the exact value to the global counter, so you can seed numbers from another platform or fix a mistake. Every listener sees the new total immediately.
 
 ---
+
+### Listener accounts and playlists
+
+Anyone can create a free account from **Sign in** in the sidebar (or `#/account`). These accounts are listeners only: they can build private playlists, and nothing in that area can publish, edit or delete music. Every playlist row is owned by the account that created it and protected by row level security, so one listener cannot read another's playlists.
+
+- **+** on any track adds it to a playlist, or creates a new one in the same dialog.
+- Playlists live at `#/playlist/<id>` with play, remove and delete.
+- Sign-ups are enabled on the Supabase project with email confirmation turned off for this site, so a new account works immediately. Turn confirmations back on under Authentication → Providers → Email if you want to verify addresses first.
 
 ## 5. Deploy
 

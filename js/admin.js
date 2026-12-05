@@ -24,6 +24,7 @@ const state = {
   artists: [],
   editingArtist: null,
   streams: {},
+  genres: [],
   settings: { combine_songs: true },
   view: "releases",
   editing: null,
@@ -125,12 +126,14 @@ async function gateSecondFactor() {
 }
 
 async function loadData() {
-  const [rows, streamRows, artistRows, settingsRows] = await Promise.all([
+  const [rows, streamRows, artistRows, settingsRows, genreRows] = await Promise.all([
     db.listReleases(),
     db.listStreams(),
     db.listArtists().catch(() => []),
     db.getSettings().catch(() => ({})),
+    db.listGenres().catch(() => []),
   ]);
+  state.genres = Array.isArray(genreRows) ? genreRows : [];
   state.releases = rows.map(normalizeRelease);
   state.artists = artistRows.map(normalizeArtist);
   state.settings = { combine_songs: settingsRows?.library?.combine_songs !== false };
@@ -399,6 +402,7 @@ function renderShell() {
       <button class="tab" data-tab="releases">Releases</button>
       <button class="tab" data-tab="artists">Artists</button>
       <button class="tab" data-tab="streams">Streams</button>
+      <button class="tab" data-tab="genres">Genres</button>
     </nav>
     <main class="admin-main" id="panel"></main>`;
 
@@ -429,6 +433,11 @@ function renderPanel() {
   if (state.view === "streams") {
     panel.innerHTML = streamsMarkup();
     bindStreams();
+    return;
+  }
+  if (state.view === "genres") {
+    panel.innerHTML = genresMarkup();
+    bindGenres();
     return;
   }
   if (state.view === "editor") {
@@ -547,6 +556,7 @@ function blankRelease() {
     released_on: "",
     cover: "",
     description: "",
+    genres: [],
     tracks: [],
   };
 }
@@ -606,6 +616,10 @@ function editorMarkup() {
             Description
             <textarea name="description" placeholder="A line or two about this release.">${esc(release.description)}</textarea>
           </label>
+          <div class="genre-field">
+            <span class="panel-label" style="margin:0">Album genres</span>
+            <div class="genre-chips" id="album-genres">${genreChips(release.genres || [], "album")}</div>
+          </div>
         </div>
 
         <aside class="card-panel cover-panel">
@@ -676,6 +690,7 @@ function renderTrackEditor() {
           <div class="te-fields">
             <input data-title="${index}" value="${esc(track.title)}" aria-label="Track title" />
             <span class="te-path">${esc(track.path)}</span>
+            <div class="te-genres">${genreChips(track.genres || [], "track", index)}</div>
           </div>
           <button type="button" class="icon-btn" data-up="${index}" ${index === 0 ? "disabled" : ""} aria-label="Move up">${icons.arrowUp}</button>
           <button type="button" class="icon-btn" data-down="${index}" ${index === tracks.length - 1 ? "disabled" : ""} aria-label="Move down">${icons.arrowDown}</button>
@@ -740,6 +755,20 @@ function bindEditor() {
   });
 
   $("#release-form").addEventListener("submit", saveRelease);
+
+  $("#release-form").addEventListener("click", (event) => {
+    const chip = event.target.closest("[data-genre-toggle]");
+    if (!chip) return;
+    const id = chip.dataset.genreToggle;
+    const list = chip.dataset.genreScope === "album"
+      ? state.editing.genres
+      : state.editing.tracks[Number(chip.dataset.genreIndex)]?.genres;
+    if (!Array.isArray(list)) return;
+    const at = list.indexOf(id);
+    if (at >= 0) list.splice(at, 1);
+    else list.push(id);
+    chip.classList.toggle("is-on", at < 0);
+  });
 }
 
 function hint(message, tone = "muted") {
@@ -779,7 +808,12 @@ async function saveRelease(event) {
     cover: String(data.get("cover") || "").trim(),
     visual: String(data.get("visual") || "").trim(),
     description: String(data.get("description") || "").trim(),
-    tracks: release.tracks.map((track) => ({ path: track.path, title: track.title.trim() || trackTitleFromPath(track.path) })),
+    genres: Array.isArray(release.genres) ? release.genres : [],
+    tracks: release.tracks.map((track) => ({
+      path: track.path,
+      title: track.title.trim() || trackTitleFromPath(track.path),
+      genres: Array.isArray(track.genres) ? track.genres : [],
+    })),
   };
 
   const button = form.querySelector('button[type="submit"]');
@@ -801,6 +835,109 @@ async function saveRelease(event) {
     button.disabled = false;
     button.textContent = "Save release";
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* genres                                                            */
+/* ------------------------------------------------------------------ */
+
+function genreChips(selected, scope, index = "") {
+  const chosen = new Set(Array.isArray(selected) ? selected : []);
+  if (!state.genres.length) {
+    return `<span class="hint">No genres yet — add them in the Genres tab.</span>`;
+  }
+  return state.genres
+    .map((genre) => `<button type="button" class="genre-chip ${chosen.has(genre.id) ? "is-on" : ""}"
+      data-genre-toggle="${esc(genre.id)}" data-genre-scope="${esc(scope)}" data-genre-index="${esc(String(index))}">${esc(genre.name)}</button>`)
+    .join("");
+}
+
+function genresMarkup() {
+  const rows = state.genres;
+  return `
+    <div class="panel-head">
+      <div>
+        <h1>Genres</h1>
+        <p>Add genres here, then assign them to an album and to individual songs in the release editor.</p>
+      </div>
+    </div>
+
+    <form class="genre-add" id="genre-form">
+      <input name="name" placeholder="e.g. Ambient" maxlength="40" aria-label="Genre name" required />
+      <button class="primary-btn" type="submit">${icons.plus} Add genre</button>
+    </form>
+
+    ${rows.length
+      ? `<div class="genre-admin">${rows.map((genre) => {
+          const albumUses = state.releases.filter((release) => release.genres.includes(genre.id)).length;
+          const trackUses = state.releases.reduce(
+            (sum, release) => sum + release.tracks.filter((track) => track.genres.includes(genre.id)).length,
+            0,
+          );
+          return `<div class="genre-admin__row">
+            <span>${esc(genre.name)}</span>
+            <span class="hint">${albumUses} ${albumUses === 1 ? "album" : "albums"} · ${trackUses} ${trackUses === 1 ? "song" : "songs"}</span>
+            <button class="ghost-btn ghost-btn--danger" data-delete-genre="${esc(genre.id)}">Delete</button>
+          </div>`;
+        }).join("")}</div>`
+      : `<div class="empty-admin"><strong>No genres yet</strong>Add your first genre above.</div>`}`;
+}
+
+function bindGenres() {
+  $("#genre-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const input = event.currentTarget.querySelector("input");
+    const name = input.value.trim();
+    const id = slugify(name);
+    if (!name) return;
+    if (!id) {
+      toast("Use at least one letter or number in the name.", "error");
+      return;
+    }
+    if (state.genres.some((genre) => genre.id === id)) {
+      toast("That genre already exists.", "error");
+      return;
+    }
+    try {
+      await db.saveGenre(id, name);
+      await loadData();
+      renderPanel();
+      toast("Genre added", "ok");
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  });
+
+  $$("[data-delete-genre]").forEach((button) =>
+    button.addEventListener("click", async () => {
+      const genre = state.genres.find((row) => row.id === button.dataset.deleteGenre);
+      if (!genre) return;
+      if (!confirm(`Delete the genre "${genre.name}"? It is removed from releases too.`)) return;
+      button.disabled = true;
+      try {
+        const affected = state.releases.filter((release) => release.genres.includes(genre.id));
+        await db.deleteGenre(genre.id);
+        for (const release of affected) {
+          await db
+            .saveRelease({
+              ...release,
+              genres: release.genres.filter((id) => id !== genre.id),
+              tracks: release.tracks.map((track) => ({
+                ...track,
+                genres: track.genres.filter((id) => id !== genre.id),
+              })),
+            })
+            .catch(() => {});
+        }
+        await loadData();
+        renderPanel();
+        toast("Genre deleted", "ok");
+      } catch (error) {
+        button.disabled = false;
+        toast(error.message, "error");
+      }
+    }),
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -963,7 +1100,7 @@ async function openTrackPicker() {
   $("#add-tracks").addEventListener("click", () => {
     for (const track of media.tracks) {
       if (!selected.has(track.path)) continue;
-      state.editing.tracks.push({ path: track.path, title: trackTitleFromPath(track.path) });
+      state.editing.tracks.push({ path: track.path, title: trackTitleFromPath(track.path), genres: [] });
     }
     closeModal();
     renderTrackEditor();
@@ -980,17 +1117,18 @@ function artistRows() {
   for (const release of state.releases) {
     const id = slugify(release.artist);
     if (!id) continue;
-    const entry = rows.get(id) || { id, name: release.artist, bio: "", image: "", banner: "", banner_color: "", links: [], saved: false, releases: [] };
+    const entry = rows.get(id) || { id, name: release.artist, bio: "", image: "", banner: "", banner_color: "", verified: false, links: [], saved: false, releases: [] };
     entry.releases.push(release);
     rows.set(id, entry);
   }
   for (const artist of state.artists) {
-    const entry = rows.get(artist.id) || { id: artist.id, name: artist.name, bio: "", image: "", banner: "", banner_color: "", links: [], saved: false, releases: [] };
+    const entry = rows.get(artist.id) || { id: artist.id, name: artist.name, bio: "", image: "", banner: "", banner_color: "", verified: false, links: [], saved: false, releases: [] };
     entry.name = artist.name;
     entry.bio = artist.bio;
     entry.image = artist.image;
     entry.banner = artist.banner;
     entry.banner_color = artist.banner_color;
+    entry.verified = Boolean(artist.verified);
     entry.links = artist.links;
     entry.saved = true;
     rows.set(artist.id, entry);
@@ -1101,9 +1239,10 @@ function openArtistEditor(artist) {
         image: artist.image || "",
         banner: artist.banner || "",
         banner_color: artist.banner_color || "",
+        verified: Boolean(artist.verified),
         links: (artist.links || []).map((link) => ({ ...link })),
       }
-    : { id: "", originalId: "", name: "", bio: "", image: "", banner: "", banner_color: "", links: [] };
+    : { id: "", originalId: "", name: "", bio: "", image: "", banner: "", banner_color: "", verified: false, links: [] };
   state.view = "artist-editor";
   renderPanel();
   window.scrollTo({ top: 0 });
@@ -1129,6 +1268,10 @@ function artistEditorMarkup() {
             <input name="name" value="${esc(artist.name)}" placeholder="pineMusic" required />
           </label>
           <p class="hint" id="artist-match">${count} ${count === 1 ? "release uses" : "releases use"} this name.</p>
+          <label class="check-row">
+            <input type="checkbox" name="verified" ${artist.verified ? "checked" : ""} />
+            <span>Verified by pineMusic — shows a check under the artist's name.</span>
+          </label>
           <label>
             Bio
             <textarea name="bio" rows="6" placeholder="A few lines about this artist.">${esc(artist.bio)}</textarea>
@@ -1294,6 +1437,7 @@ async function saveArtist(event) {
     image: String(data.get("image") || "").trim(),
     banner: String(data.get("banner") || "").trim(),
     banner_color: hexColor(rawColor),
+    verified: Boolean(data.get("verified")),
     links,
   };
 
