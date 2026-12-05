@@ -47,27 +47,9 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h3v16H4z" /><path d="M10 4h3v16h-3z" /><path d="m16.5 4.8 3 .8-3.2 15-3-.8z" /></svg>
             <span>Library</span>
           </a>
-          <a class="nav__item" data-nav="artists" href="#/artists">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6" /><path d="M5 20a7 7 0 0 1 14 0" /></svg>
-            <span>Artists</span>
-          </a>
         </nav>
 
-        <div class="shelf">
-          <div class="shelf__head">
-            <span>Recently added</span>
-            <a href="#/library">All</a>
-          </div>
-          <div class="shelf__list" id="sidebar-recent"></div>
-        </div>
-
         <div class="account-block" id="sidebar-account"></div>
-
-        <div class="plays-card">
-          <span class="plays-card__label">Global streams</span>
-          <strong id="global-plays">0</strong>
-          <span class="plays-card__hint">counted worldwide, and saved</span>
-        </div>
       </aside>
 
       <div class="backdrop" id="backdrop"></div>
@@ -89,7 +71,7 @@
             <span class="search-field__icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
             </span>
-            <input id="search" type="search" placeholder="Search releases, tracks, years" autocomplete="off" spellcheck="false" aria-label="Search" />
+            <input id="search" type="search" placeholder="Search releases, tracks, artists" autocomplete="off" spellcheck="false" aria-label="Search" />
           </label>
           <div class="topbar__right">
             <span class="stream-pill" title="Global stream count">
@@ -111,7 +93,6 @@
           </span>
         </div>
         <div class="now-rail__body">
-          <span class="eyebrow">Now playing</span>
           <h2 id="now-title">—</h2>
           <p id="now-meta"></p>
           <div class="now-rail__stat">

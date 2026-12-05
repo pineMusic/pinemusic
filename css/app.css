@@ -111,13 +111,7 @@ code {
   padding: 22px 16px 18px;
   min-height: 0;
   border-right: 1px solid var(--line);
-  background:
-    linear-gradient(
-      180deg,
-      var(--tint-glow, rgba(19, 29, 21, 0.55)) 0%,
-      var(--tint-base, rgba(19, 29, 21, 0.28)) 46%,
-      rgba(7, 10, 8, 0.18) 100%
-    );
+  background: linear-gradient(180deg, rgba(19, 29, 21, 0.55), rgba(7, 10, 8, 0.25));
   overflow-y: auto;
   scrollbar-width: thin;
 }
@@ -1142,6 +1136,7 @@ body.has-rail .now-rail {
   inset: 0;
   z-index: -1;
   background:
+    linear-gradient(180deg, var(--page-tint, transparent) 0%, rgba(7, 10, 8, 0) 72%),
     linear-gradient(180deg, rgba(8, 12, 9, 0.55), rgba(8, 12, 9, 0.85) 60%, var(--bg)),
     linear-gradient(90deg, rgba(9, 14, 10, 0.9), rgba(9, 14, 10, 0.4));
 }
@@ -2276,50 +2271,64 @@ body.has-rail .now-rail {
   justify-content: flex-end;
 }
 
-.track__add {
+.track__actions {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--accent);
-  font-size: 17px;
-  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
   opacity: 0;
-  cursor: pointer;
-  transition: opacity 0.16s, background 0.16s;
+  transition: opacity 0.16s;
 }
 
-.track:hover .track__add,
-.track__add:focus-visible {
+.track:hover .track__actions,
+.track__actions:focus-within {
   opacity: 1;
 }
 
-.track:hover .track__time > span,
-.track__add:focus-visible ~ span {
+.track:hover .track__time [data-duration-for],
+.track__actions:focus-within ~ [data-duration-for] {
   opacity: 0;
 }
 
-.track__add:hover {
-  background: rgba(201, 242, 107, 0.12);
-}
-
-.track__add--remove {
+.track__act {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
   color: var(--muted);
-  font-size: 19px;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.16s, color 0.16s;
 }
 
-.track__add--remove:hover {
+.track__act svg {
+  width: 14px;
+  height: 14px;
+}
+
+.track__act:hover {
   background: rgba(255, 255, 255, 0.08);
   color: var(--text);
+}
+
+.track__act.is-on {
+  color: var(--accent);
+}
+
+.track__act--remove {
+  font-size: 19px;
 }
 
 /* --------------------------- account ------------------------------ */
 
 .account-block {
-  margin-top: auto;
+  margin-top: 6px;
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -2385,12 +2394,37 @@ body.has-rail .now-rail {
 }
 
 .account-playlists a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12.5px;
   color: var(--muted);
-  padding: 3px 0;
+  padding: 4px 2px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.account-playlists a > span {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.account-playlists a em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 10.5px;
+  color: var(--muted-2);
+}
+
+.account-liked {
+  color: var(--text) !important;
+}
+
+.account-liked svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--accent);
 }
 
 .account-playlists a:hover {

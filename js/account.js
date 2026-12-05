@@ -66,6 +66,11 @@ export const account = {
     this.loading = true;
     try {
       this.playlists = await db.listPlaylists();
+      // Liked Songs is created once per account and cannot be deleted.
+      if (!this.playlists.some((playlist) => playlist.is_liked)) {
+        const liked = await db.createPlaylist("Liked Songs", true).catch(() => null);
+        if (liked) this.playlists.push(liked);
+      }
       const entries = await Promise.all(
         this.playlists.map((playlist) =>
           db.listPlaylistTracks(playlist.id).then((tracks) => [playlist.id, tracks]),
@@ -82,6 +87,30 @@ export const account = {
     return this.playlists.find((playlist) => playlist.id === id) || null;
   },
 
+  likedPlaylist() {
+    return this.playlists.find((playlist) => playlist.is_liked) || null;
+  },
+
+  isLiked(releaseId, trackPath) {
+    const liked = this.likedPlaylist();
+    if (!liked) return false;
+    return this.tracksFor(liked.id).some(
+      (track) => track.track_path === trackPath && (track.release_id || "") === (releaseId || ""),
+    );
+  },
+
+  /** Add or remove a track from Liked Songs. */
+  async toggleLike(track) {
+    const liked = this.likedPlaylist();
+    if (!liked) throw new Error("Liked Songs is still loading. Try again.");
+    const existing = this.tracksFor(liked.id).find(
+      (row) => row.track_path === track.path && (row.release_id || "") === (track.releaseId || ""),
+    );
+    if (existing) await this.removeTrack(existing.id, liked.id);
+    else await this.addTrack(liked.id, track);
+    return !existing;
+  },
+
   tracksFor(id) {
     return this.tracks.get(id) || [];
   },
@@ -95,6 +124,7 @@ export const account = {
   },
 
   async deletePlaylist(id) {
+    if (this.playlist(id)?.is_liked) throw new Error("Liked Songs cannot be deleted.");
     await db.deletePlaylist(id);
     this.playlists = this.playlists.filter((playlist) => playlist.id !== id);
     this.tracks.delete(id);

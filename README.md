@@ -145,7 +145,7 @@ Rename the `master-login123/` folder to change that path (keep the trailing slas
 
 ### Artist pages
 
-Every artist name used on a release automatically gets a page at `#/artist/<slug>` (for example `pineMusic` → `#/artist/pinemusic`), listed under **Artists** in the sidebar and on the home page. Out of the box that page shows their releases, total streams and most-streamed tracks.
+Every artist name used on a release automatically gets a page at `#/artist/<slug>` (for example `pineMusic` → `#/artist/pinemusic`). There is no Artists tab — artists show up in search results by name (or by release/artist match), and link to their page. Out of the box that page shows their releases, total streams and most-streamed tracks.
 
 To customise it, open the master login → **Artists** → **Customize** (or **New artist profile**). You can set:
 
@@ -206,7 +206,8 @@ Open the **Streams** tab, type a number next to any track and press **Set**. Tha
 Anyone can create a free account from **Sign in** in the sidebar (or `#/account`). These accounts are listeners only: they can build private playlists, and nothing in that area can publish, edit or delete music. Every playlist row is owned by the account that created it and protected by row level security, so one listener cannot read another's playlists.
 
 - **+** on any track adds it to a playlist, or creates a new one in the same dialog.
-- Playlists live at `#/playlist/<id>` with play, remove and delete.
+- The heart on any track toggles it in **Liked Songs**, an automatic playlist created with each account and impossible to delete.
+- Liked Songs and every other playlist are listed in the sidebar under the account, and live at `#/playlist/<id>` with play, remove and delete.
 - Sign-ups are enabled on the Supabase project with email confirmation turned off for this site, so a new account works immediately. Turn confirmations back on under Authentication → Providers → Email if you want to verify addresses first.
 
 ## 5. Deploy

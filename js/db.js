@@ -233,14 +233,14 @@ export const db = {
   },
 
   async listPlaylists() {
-    const rows = await rest("playlists?select=id,title,created_at&order=created_at.asc");
+    const rows = await rest("playlists?select=id,title,is_liked,created_at&order=created_at.asc");
     return Array.isArray(rows) ? rows : [];
   },
 
-  async createPlaylist(title) {
-    const rows = await rest("playlists?select=id,title,created_at", {
+  async createPlaylist(title, isLiked = false) {
+    const rows = await rest("playlists?select=id,title,is_liked,created_at", {
       method: "POST",
-      body: [{ title }],
+      body: [{ title, is_liked: isLiked }],
       prefer: "return=representation",
     });
     return rows?.[0] || null;

@@ -57,6 +57,12 @@ const refs = {
 };
 
 const TYPE_LABEL = { album: "Album", ep: "EP", single: "Single" };
+
+const HEART_PATH = "M12 20.3 4.7 13a4.6 4.6 0 0 1 6.5-6.5l.8.8.8-.8A4.6 4.6 0 0 1 19.3 13Z";
+
+function heartIcon(filled) {
+  return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEART_PATH}" fill="${filled ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
+}
 const FILTERS = [
   { id: "all", label: "Everything" },
   { id: "album", label: "Albums" },
@@ -67,6 +73,7 @@ const FILTERS = [
 const state = { query: "", seeking: false, authMode: "signin" };
 let railKey = "";
 let tintUrl = "";
+let pageTintUrl = "";
 
 /* ------------------------------------------------------------------ */
 /* helpers                                                             */
@@ -181,9 +188,14 @@ function trackMarkup(release, track, index) {
         : ""}</span>
       <span class="track__plays" data-plays-release="${esc(release.id)}" data-plays-track="${esc(track.path)}">${fmtFull(plays)}</span>
       <span class="track__time">
+        <span class="track__actions">
+          <button class="track__act ${account.isLiked(release.id, track.path) ? "is-on" : ""}" type="button"
+                  data-like-track data-release="${esc(release.id)}" data-track-index="${index}"
+                  aria-label="${account.isLiked(release.id, track.path) ? "Remove from" : "Add to"} Liked Songs" title="Liked Songs">${heartIcon(account.isLiked(release.id, track.path))}</button>
+          <button class="track__act" type="button" data-add-track data-release="${esc(release.id)}" data-track-index="${index}"
+                  aria-label="Add ${esc(track.title)} to a playlist" title="Add to playlist">+</button>
+        </span>
         <span data-duration-for="${esc(track.path)}">—:—</span>
-        <button class="track__add" type="button" data-add-track data-release="${esc(release.id)}" data-track-index="${index}"
-                aria-label="Add ${esc(track.title)} to a playlist" title="Add to playlist">+</button>
       </span>
     </div>`;
 }
@@ -252,15 +264,6 @@ function renderHome() {
       </div>
       <div class="grid">${recent.map(cardMarkup).join("")}</div>
     </section>
-
-    ${store.artistEntries().length ? `
-    <section class="section">
-      <div class="section__head">
-        <h2>Artists</h2>
-        <a href="#/artists">See all</a>
-      </div>
-      <div class="artist-row">${store.artistEntries().slice(0, 6).map(artistChip).join("")}</div>
-    </section>` : ""}
 
     ${top.length ? `
     <section class="section">
@@ -524,12 +527,25 @@ function renderSearch() {
     });
   }
 
+  const artistHits = store.artistEntries().filter((artist) => artist.name.toLowerCase().includes(needle));
+
   return `
     <header class="page-head">
       <span class="eyebrow">Search</span>
       <h1>“${esc(query)}”</h1>
       <p>${releases.length} ${releases.length === 1 ? "release" : "releases"} · ${trackHits.length} ${trackHits.length === 1 ? "track" : "tracks"}</p>
     </header>
+
+    ${artistHits.length ? `
+      <section class="section">
+        <div class="section__head"><h2>Artists</h2></div>
+        <div class="artist-grid">${artistHits.map((artist) => `
+          <a class="artist-card" href="#/artist/${encodeURIComponent(artist.id)}">
+            <span class="artist-card__portrait">${artistPortrait(artist)}</span>
+            <strong>${esc(artist.name)}</strong>
+            <span>${artist.releases.length} ${artist.releases.length === 1 ? "release" : "releases"}${artist.verified ? " · Verified" : ""}</span>
+          </a>`).join("")}</div>
+      </section>` : ""}
 
     ${releases.length ? `<div class="grid">${releases.map(cardMarkup).join("")}</div>` : ""}
 
@@ -626,7 +642,7 @@ function playlistCard(playlist) {
         <a href="#/playlist/${encodeURIComponent(playlist.id)}"><strong>${esc(playlist.title)}</strong></a>
         <span>${tracks.length} ${tracks.length === 1 ? "track" : "tracks"}</span>
       </div>
-      <button class="icon-btn" type="button" data-delete-playlist="${esc(playlist.id)}" aria-label="Delete ${esc(playlist.title)}">${icons.close}</button>
+      ${playlist.is_liked ? "" : `<button class="icon-btn" type="button" data-delete-playlist="${esc(playlist.id)}" aria-label="Delete ${esc(playlist.title)}">${icons.close}</button>`}
     </article>`;
 }
 
@@ -677,7 +693,7 @@ function renderPlaylist(id) {
             </p>
             <div class="release__actions">
               ${tracks.length ? `<button class="btn btn--lime" data-play-playlist="${esc(id)}">${icons.play}<span>Play</span></button>` : ""}
-              <button class="btn btn--ghost" type="button" data-delete-playlist="${esc(id)}">Delete playlist</button>
+              ${playlist.is_liked ? "" : `<button class="btn btn--ghost" type="button" data-delete-playlist="${esc(id)}">Delete playlist</button>`}
             </div>
           </div>
         </div>
@@ -693,8 +709,8 @@ function renderPlaylist(id) {
               <span class="track__plays"></span>
               <span class="track__time">
                 <span data-duration-for="${esc(track.track_path)}">—:—</span>
-                <button class="track__add track__add--remove" type="button" data-remove-playlist-track="${esc(track.id)}" data-playlist="${esc(id)}"
-                        aria-label="Remove ${esc(track.title)}" title="Remove from playlist">×</button>
+                <span class="track__actions"><button class="track__act track__act--remove" type="button" data-remove-playlist-track="${esc(track.id)}" data-playlist="${esc(id)}"
+                        aria-label="Remove ${esc(track.title)}" title="Remove from playlist">×</button></span>
               </span>
             </div>`).join("")
           : `<p class="tracklist__empty">Nothing here yet. Use + on any track to add it.</p>`}
@@ -804,15 +820,35 @@ function syncAccount() {
     return;
   }
 
+  const liked = account.likedPlaylist();
+  const custom = account.playlists.filter((playlist) => !playlist.is_liked);
   node.innerHTML = `
     <div class="account-head">
       <strong>${esc(account.email)}</strong>
       <button type="button" class="account-signout" data-sign-out>Sign out</button>
     </div>
     <div class="account-playlists">
-      ${account.playlists.map((playlist) => `<a href="#/playlist/${encodeURIComponent(playlist.id)}">${esc(playlist.title)}</a>`).join("") || `<span class="account-empty">No playlists yet</span>`}
+      ${liked
+        ? `<a class="account-liked" href="#/playlist/${encodeURIComponent(liked.id)}">${heartIcon(true)}<span>Liked Songs</span><em>${account.tracksFor(liked.id).length}</em></a>`
+        : ""}
+      ${custom.map((playlist) => `<a href="#/playlist/${encodeURIComponent(playlist.id)}">${esc(playlist.title)}<em>${account.tracksFor(playlist.id).length}</em></a>`).join("")}
+      ${!liked && !custom.length ? `<span class="account-empty">No playlists yet</span>` : ""}
     </div>
     <a class="account-new" href="#/account">+ New playlist</a>`;
+}
+
+async function applyPageTint(url) {
+  const root = document.documentElement;
+  if (!url) {
+    pageTintUrl = "";
+    root.style.removeProperty("--page-tint");
+    return;
+  }
+  if (url === pageTintUrl) return;
+  pageTintUrl = url;
+  const colors = await averageColors(url);
+  if (url !== pageTintUrl) return;
+  root.style.setProperty("--page-tint", colors ? colors.deep : "transparent");
 }
 
 async function applyTint(url) {
@@ -864,11 +900,15 @@ function render() {
     if (document.activeElement !== refs.search) refs.search.value = "";
   }
 
+  if (head === "artists") {
+    location.replace("#/search");
+    return;
+  }
+
   let html;
   if (!head) html = renderHome();
   else if (head === "release") html = renderRelease(param);
   else if (head === "artist") html = renderArtist(param);
-  else if (head === "artists") html = renderArtists();
   else if (head === "library") html = renderLibrary();
   else if (head === "search") html = renderSearch();
   else if (head === "account") html = account.signedIn ? accountMarkup() : authMarkup();
@@ -883,6 +923,13 @@ function render() {
   syncStreams();
   hydrateDurations();
   syncPlayer();
+
+  const tintSource = (() => {
+    if (route.segments[0] !== "release") return "";
+    const release = store.release(route.segments[1]);
+    return release ? coverUrl(release) : "";
+  })();
+  applyPageTint(tintSource);
 }
 
 function documentTitle(route) {
@@ -895,7 +942,6 @@ function documentTitle(route) {
     const artist = store.artistFor(param);
     if (artist) return `${artist.name} · ${CONFIG.siteName}`;
   }
-  if (head === "artists") return `Artists · ${CONFIG.siteName}`;
   if (head === "library") return `Library · ${CONFIG.siteName}`;
   if (head === "search") return `Search · ${CONFIG.siteName}`;
   if (head === "account") return `Your account · ${CONFIG.siteName}`;
@@ -917,18 +963,6 @@ function syncChrome(route) {
   if (refs.search && document.activeElement !== refs.search) {
     refs.search.value = state.query;
   }
-
-  const recent = store.releases.slice(0, 4);
-  refs.sidebarRecent.innerHTML = recent.length
-    ? recent.map((release) => `
-        <a class="shelf-row" href="#/release/${encodeURIComponent(release.id)}" title="${esc(release.title)}">
-          <span class="shelf-row__art">${coverMarkup(release)}</span>
-          <span class="shelf-row__text">
-            <strong>${esc(release.title)}</strong>
-            <span>${typeLabel(release.type)}${yearOf(release) ? ` · ${yearOf(release)}` : ""}</span>
-          </span>
-        </a>`).join("")
-    : `<p class="shelf-empty">Nothing added yet.</p>`;
 
   syncAccount();
 
@@ -1101,6 +1135,32 @@ function bindEvents() {
   refs.view.addEventListener("click", (event) => {
     if (event.target.closest("[data-retry]")) {
       store.load().then(render);
+      return;
+    }
+    const likeTrack = event.target.closest("[data-like-track]");
+    if (likeTrack) {
+      if (!account.signedIn) {
+        toast("Sign in to save songs to Liked Songs.", "error");
+        location.hash = "#/account";
+        return;
+      }
+      const release = store.release(likeTrack.dataset.release);
+      const track = release?.tracks[Number(likeTrack.dataset.trackIndex || 0)];
+      if (release && track) {
+        account
+          .toggleLike({
+            path: track.path,
+            title: track.title,
+            artist: release.artist,
+            releaseId: release.id,
+            cover: store.demo ? "" : coverUrl(release),
+          })
+          .then((added) => {
+            toast(added ? "Added to Liked Songs" : "Removed from Liked Songs", "ok");
+            render();
+          })
+          .catch((error) => toast(error.message, "error"));
+      }
       return;
     }
     const addTrack = event.target.closest("[data-add-track]");
