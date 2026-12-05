@@ -179,13 +179,13 @@ export const store = {
   },
 
   /**
-   * Rolling weekly average: plays across the last seven days divided by
-   * seven. Null until the artist has seven days of history, so a fresh
-   * account does not show a misleading number.
+   * Rolling weekly streams: plays across the last seven days. Null until
+   * the artist has seven days of history, so a fresh account does not
+   * show a number built on a partial week.
    */
-  weeklyAverageForArtist(artist) {
+  weeklyStreamsForArtist(artist) {
     if (!this.hasWeekWindow(this.artistFirstDay(artist))) return null;
-    return Math.round(this.weekTotalForArtist(artist) / 7);
+    return this.weekTotalForArtist(artist);
   },
 
   /** Saved profiles merged with every artist name used by a release. */

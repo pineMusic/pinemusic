@@ -360,8 +360,7 @@ function renderArtist(slug) {
   const totalPlays = store.totalForArtist(artist);
   const portrait = portraitUrl(artist);
   const banner = bannerUrl(artist);
-  const weeklyAverage = store.weeklyAverageForArtist(artist);
-  const weekPlays = store.weekTotalForArtist(artist);
+  const weeklyStreams = store.weeklyStreamsForArtist(artist);
   const links = artist.links.map((link) => ({ ...link, url: safeUrl(link.url) })).filter((link) => link.url);
   const tab = getRoute().params.get("tab") === "releases" ? "releases" : "popular";
   const popularRows = store.popularTracksForArtist(artist, 10);
@@ -384,12 +383,12 @@ function renderArtist(slug) {
               <span>${totalTracks} ${totalTracks === 1 ? "track" : "tracks"}</span>
               <span>${fmtFull(totalPlays)} streams</span>
             </p>
-            ${weeklyAverage !== null
+            ${weeklyStreams !== null
               ? `<div class="artist__stats">
                   <div class="artist-stat">
-                    <span>Weekly average</span>
-                    <strong>${fmtFull(weeklyAverage)}</strong>
-                    <small>streams a day · ${fmtFull(weekPlays)} this week</small>
+                    <span>Weekly streams</span>
+                    <strong>${fmtFull(weeklyStreams)}</strong>
+                    <small>in the last seven days</small>
                   </div>
                 </div>`
               : ""}
